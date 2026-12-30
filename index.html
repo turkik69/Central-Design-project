@@ -1402,6 +1402,67 @@ let completedOpen=false;   // (محتفظ به للتوافق) غير مستخد
 let doneView=false;        // true = عرض شاشة المشاريع المنتهية المنفصلة
 let myProjectsView=false;  // true = عرض مشاريع المهندس الحالي فقط
 let opinionView=false;     // true = عرض شاشة الآراء الفنية فقط (مشاريع حالتها «رأي فني»)
+
+let opinionPeriodKind='month';
+let opinionPeriodKey='';
+function opinionPeriodOptions(kind){
+  const months=new Set([reportToday().slice(0,7)]);
+  state.projects.forEach(p=>(p.opinionStages||[]).forEach(s=>{
+    if(/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(String(s.date||'')))months.add(s.date.slice(0,7));
+  }));
+  return [...new Set([...months].map(m=>reportPeriodKey(kind,m)))].sort().reverse();
+}
+function opinionPeriodData(kind,key){
+  const spec=reportPeriodSpec(kind,key);
+  const rows=[];
+  state.projects.forEach(p=>(Array.isArray(p.opinionStages)?p.opinionStages:[]).forEach((stage,i)=>{
+    const date=String(stage.date||'');
+    if(date<spec.from||date>spec.to||!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
+    rows.push({project:p,stage,date,number:stage.stage||i+1});
+  }));
+  rows.sort((a,b)=>b.date.localeCompare(a.date)||String(a.project.name||'').localeCompare(String(b.project.name||''),'ar'));
+  const projects=[...new Set(rows.map(x=>x.project))];
+  return {...spec,rows,projects,count:rows.length,projectCount:projects.length};
+}
+function opinionPeriodExport(kind,key,format){
+  const data=opinionPeriodData(kind,key),esc=reportEsc;
+  const columns=['م','المشروع','رقم المشروع','الجهة الطالبة','مرحلة الرأي','تاريخ التقديم','مقدم الرأي','تفاصيل الرأي'];
+  const rows=data.rows.map((x,i)=>[i+1,x.project.name||'',x.project.projectNo||'',x.project.requestingEntity||'',x.number,x.date,x.stage.by||'',x.stage.notes||'']);
+  if(format==='excel'){
+    if(!window.XLSX){alert('تعذّر تحميل أداة Excel. حاول مجدداً.');return;}
+    const X=window.XLSX,ws=X.utils.aoa_to_sheet([
+      ['بلدية مسقط - المديرية العامة للشؤون الفنية - دائرة التصميم المركزي'],
+      ['كشف الآراء الفنية - '+data.label],
+      ['عدد الآراء المقدمة',data.count,'عدد المشاريع',data.projectCount],
+      [],columns,...rows
+    ]);
+    ws['!views']=[{RTL:true}];
+    ws['!cols']=[{wch:6},{wch:42},{wch:18},{wch:26},{wch:16},{wch:19},{wch:29},{wch:65}];
+    const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'الآراء الفنية');
+    X.writeFile(wb,'الآراء_الفنية_'+data.key+'.xlsx');
+    return;
+  }
+  const page=window.open('','_blank');
+  if(!page){alert('يُرجى السماح بالنوافذ المنبثقة لتصدير التقرير.');return;}
+  const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>الآراء الفنية — ${esc(data.label)}</title><style>
+    @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;color:#213d32;margin:0;background:white;direction:rtl}
+    .actions{padding:12px;background:#16483c;color:white;display:flex;align-items:center;justify-content:space-between}
+    button{border:0;border-radius:7px;background:white;color:#16483c;font:inherit;font-weight:700;padding:8px 14px;cursor:pointer}
+    main{padding:16px 20px}header{padding:15px 18px;background:#16483c;color:white;border-bottom:5px solid #c2a15b;border-radius:9px}
+    header small{display:block;color:#d6e4dc;margin-bottom:8px}h1{margin:0;font-size:22px}header p{margin:9px 0 0;font-size:13px}
+    .summary{display:flex;gap:15px;margin:16px 0}.summary div{border:1px solid #dbe6df;border-radius:8px;flex:1;padding:12px;background:#f6faf7}.summary b{display:block;font-size:23px;color:#185d45}.summary span{font-size:12px}
+    table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px}th{background:#1f5d4c;color:white;padding:9px 6px}td{padding:9px 6px;border-bottom:1px solid #dfe7e1;vertical-align:top;overflow-wrap:anywhere;line-height:1.6}tbody tr:nth-child(even){background:#f4f8f5}tr{break-inside:avoid;page-break-inside:avoid}
+    th:nth-child(1){width:4%}th:nth-child(2){width:18%}th:nth-child(3){width:10%}th:nth-child(4){width:13%}th:nth-child(5){width:8%}th:nth-child(6){width:10%}th:nth-child(7){width:15%}th:nth-child(8){width:22%}
+    thead{display:table-header-group}.empty{text-align:center;padding:20px;color:#69796e}
+    @media print{.actions{display:none}main{padding:0}header,th,.summary div{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+    </style></head><body><div class="actions"><strong>الآراء الفنية — ${esc(data.label)}</strong><button onclick="window.print()">طباعة / حفظ PDF</button></div><main>
+    <header><small>بلدية مسقط - المديرية العامة للشؤون الفنية - دائرة التصميم المركزي</small><h1>تقرير الآراء الفنية</h1><p>${esc(data.label)} · ${esc(data.from)} إلى ${esc(data.to)}</p></header>
+    <section class="summary"><div><b>${data.count}</b><span>آراء فنية مقدمة خلال الفترة</span></div><div><b>${data.projectCount}</b><span>مشاريع شملتها الآراء</span></div></section>
+    <table><thead><tr>${columns.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(value=>`<td>${esc(value)}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="8" class="empty">لا توجد آراء فنية بتاريخ تقديم ضمن الفترة المختارة.</td></tr>'}</tbody></table>
+    </main></body></html>`;
+  page.document.open();page.document.write(html);page.document.close();
+}
+
 function updateGrid(){
   const host=document.getElementById('gridHost');
   if(!host) return;
@@ -1436,26 +1497,52 @@ function updateGrid(){
     return;
   }
 
-  /* ── شاشة «الآراء الفنية» — مشاريع حالتها «رأي فني» فقط ── */
+  /* ── شاشة الآراء الفنية: تصفية حسب تاريخ تقديم مراحل الرأي ── */
   if(opinionView){
-    const opinions=state.filtered.filter(p=>p.overallStatus==='رأي فني');
-    const header=document.createElement('div');
-    header.className='done-screen-head';
-    header.innerHTML=`
+    const options=opinionPeriodOptions(opinionPeriodKind);
+    if(!options.includes(opinionPeriodKey))opinionPeriodKey=options[0]||reportPeriodKey(opinionPeriodKind,reportToday().slice(0,7));
+    const data=opinionPeriodData(opinionPeriodKind,opinionPeriodKey);
+    const hostHead=document.createElement('div');
+    hostHead.className='done-screen-head';
+    hostHead.style.flexWrap='wrap';
+    hostHead.innerHTML=`
       <button class="btn btn-ghost" id="backAllOpn">${I.chevronR||I.chevron} رجوع لكل المشاريع</button>
       <h2 style="display:flex;align-items:center;gap:9px;margin:0;font-size:19px;color:#8a6d2f">
-        ${I.report} الآراء الفنية <span class="done-count" style="background:#f3e9d7;color:#8a6d2f">${opinions.length}</span></h2>`;
-    host.appendChild(header);
-    if(opinions.length){
+        ${I.report} الآراء الفنية <span class="done-count" style="background:#f3e9d7;color:#8a6d2f">${data.count}</span></h2>`;
+    host.appendChild(hostHead);
+    const controls=$(`<div style="background:#fff;border:1px solid var(--line);border-radius:13px;padding:15px;margin:13px 0;display:flex;flex-wrap:wrap;align-items:end;gap:11px">
+      <label style="min-width:145px;flex:1;font-size:12px;font-weight:700;color:var(--oasis-700)">دورية التقرير
+        <select class="inp" id="opnPeriodKind" style="margin-top:6px">
+          <option value="month" ${opinionPeriodKind==='month'?'selected':''}>شهري</option>
+          <option value="quarter" ${opinionPeriodKind==='quarter'?'selected':''}>ربع سنوي</option>
+          <option value="half" ${opinionPeriodKind==='half'?'selected':''}>نصف سنوي</option>
+          <option value="year" ${opinionPeriodKind==='year'?'selected':''}>سنوي</option>
+        </select>
+      </label>
+      <label style="min-width:180px;flex:1;font-size:12px;font-weight:700;color:var(--oasis-700)">الفترة
+        <select class="inp" id="opnPeriodKey" style="margin-top:6px">${options.map(key=>`<option value="${key}" ${key===opinionPeriodKey?'selected':''}>${reportEsc(reportPeriodSpec(opinionPeriodKind,key).label)}</option>`).join('')}</select>
+      </label>
+      <button class="btn btn-ghost" id="opnExcel" style="border-color:#b99b51">تصدير Excel</button>
+      <button class="btn btn-ghost" id="opnPDF" style="border-color:#1f5d4c">PDF / طباعة</button>
+    </div>`);
+    host.appendChild(controls);
+    host.appendChild($(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:14px">
+      <div style="background:#f8f4e9;border:1px solid #e3d6b8;border-radius:12px;padding:16px"><b style="font-size:27px;color:#886b30">${data.count}</b><div style="font-size:13px;color:#5b513b">آراء فنية مقدمة خلال ${reportEsc(data.label)}</div></div>
+      <div style="background:var(--oasis-50);border:1px solid var(--line);border-radius:12px;padding:16px"><b style="font-size:27px;color:var(--oasis-700)">${data.projectCount}</b><div style="font-size:13px;color:var(--muted)">مشاريع شملتها الآراء</div></div></div>`));
+    if(data.projectCount){
       const grid=document.createElement('div');grid.className='grid';
-      opinions.forEach(p=>grid.appendChild(renderCard(p)));
+      data.projects.forEach(p=>grid.appendChild(renderCard(p)));
       host.appendChild(grid);
-    }else{
-      host.appendChild($(`<div class="empty" style="padding:40px 20px">${I.report}
-        <p style="margin-top:10px;color:var(--muted)">لا توجد مشاريع بحالة «رأي فني» حالياً.</p></div>`));
-    }
-    const back=host.querySelector('#backAllOpn');
-    if(back) back.onclick=()=>{ opinionView=false; updateGrid(); };
+    }else host.appendChild($(`<div class="empty" style="padding:40px 20px">${I.report}
+      <p style="margin-top:10px;color:var(--muted)">لا توجد آراء فنية مقدمة بتاريخ مسجل خلال هذه الفترة.</p></div>`));
+    host.appendChild($(`<p style="font-size:12px;color:var(--muted);margin-top:13px">يُحسب كل رأي فني بتاريخ مرحلته المسجل، وتُعرض كل بطاقة مشروع مرة واحدة. الآراء بلا تاريخ تقديم لا تدخل في الأرقام الزمنية.</p>`));
+    hostHead.querySelector('#backAllOpn').onclick=()=>{opinionView=false;updateGrid();};
+    controls.querySelector('#opnPeriodKind').onchange=e=>{
+      opinionPeriodKind=e.target.value;opinionPeriodKey=reportPeriodKey(opinionPeriodKind,reportToday().slice(0,7));updateGrid();
+    };
+    controls.querySelector('#opnPeriodKey').onchange=e=>{opinionPeriodKey=e.target.value;updateGrid();};
+    controls.querySelector('#opnExcel').onclick=()=>opinionPeriodExport(opinionPeriodKind,opinionPeriodKey,'excel');
+    controls.querySelector('#opnPDF').onclick=()=>opinionPeriodExport(opinionPeriodKind,opinionPeriodKey,'pdf');
     return;
   }
 

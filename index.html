@@ -802,15 +802,19 @@ function handleExcelImport(file){
 /* أعمدة النمطين */
 const IMPORT_FULL_COLS=['اسم المشروع','رقم المشروع','النوع','الجهة الطالبة','المساحة','التكلفة','تاريخ الاستلام','تاريخ التسليم المتوقع','المهندس المعماري (رقم وظيفي أو اسم)','المهندس الإنشائي (رقم وظيفي أو اسم)','مهندس الخدمات (رقم وظيفي أو اسم)'];
 const IMPORT_SIMPLE_COLS=['اسم المشروع','رقم المشروع','الجهة الطالبة','تاريخ الاستلام','تاريخ التسليم المتوقع'];
-/* إدراج حساب المشرف الحالي ضمن موظفي القسم المعماري لأغراض التكليف فقط،
-   من دون إنشاء حساب مستخدم مكرر أو تغيير دوره أو صلاحياته. */
+/* اسم الموظف تركي بن خلفان اليحيائي مستقل تماماً عن حساب المشرف. */
+const TURKI_ARCH_ASSIGNMENT_ID='architectural_turki_bin_khalfan';
+function assignedTurkiUser(){
+  const normal=v=>String(v||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/^م\s*[.．]\s*/,'').replace(/\s+/g,' ').trim();
+  const employee=state.users.find(u=>u.role!=='admin'&&u.username&&u.username!==ADMIN.user&&u.active!==false&&normal(u.name)===normal('تركي بن خلفان اليحيائي'));
+  return employee?{...employee,name:'تركي بن خلفان اليحيائي',dept:'architectural'}:
+    {username:TURKI_ARCH_ASSIGNMENT_ID,name:'تركي بن خلفان اليحيائي',dept:'architectural',jobTitle:'مهندس تصميم داخلي',assignmentOnly:true};
+}
 function assignableStaff(dept){
-  const turki={username:ADMIN.user,name:'تركي بن خلفان اليحيائي',dept:'architectural',jobTitle:'مهندس تصميم داخلي'};
-  const staff=state.users.filter(u=>u.role!=='admin' && u.username && u.active!==false && (dept==='all'||u.dept===dept)).map(u=>({...u}));
+  const staff=state.users.filter(u=>u.role!=='admin'&&u.username&&u.username!==ADMIN.user&&u.active!==false&&(dept==='all'||u.dept===dept)).map(u=>({...u}));
   if(dept==='all'||dept==='architectural'){
-    const found=staff.findIndex(u=>u.username===ADMIN.user);
-    if(found>=0)staff[found]={...staff[found],...turki};
-    else staff.push(turki);
+    const turki=assignedTurkiUser(),i=staff.findIndex(u=>u.username===turki.username);
+    if(i>=0)staff[i]=turki;else staff.push(turki);
   }
   return staff.sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar'));
 }
@@ -822,7 +826,7 @@ function resolveEngineer(val, deptKey){
       || state.users.find(x=>x.username===v)
       || state.users.find(x=>(x.name||'')===v && x.dept===deptKey)
       || state.users.find(x=>(x.name||'')===v);
-  if(!u && deptKey==='architectural' && (v===ADMIN.user||v==='تركي بن خلفان اليحيائي'||v==='م. تركي بن خلفان اليحيائي')) u=assignableStaff('architectural').find(x=>x.username===ADMIN.user);
+  if(!u && deptKey==='architectural' && (v===TURKI_ARCH_ASSIGNMENT_ID||v==='تركي بن خلفان اليحيائي'||v==='م. تركي بن خلفان اليحيائي')) u=assignedTurkiUser();
   if(u) return {engineers:[{username:u.username,name:u.name}], engineer:u.name, engineerUsername:u.username};
   // لم يُربط ⇒ نص حر
   return {engineers:[], engineer:v, engineerUsername:''};
@@ -2444,7 +2448,7 @@ function openProjectModal(project, navCtx){
       const engineers=[];
       if(box){
         box.querySelectorAll('input[type="checkbox"]:checked').forEach(cb=>{
-          const u=state.users.find(x=>x.username===cb.value);
+          const u=assignableStaff(key).find(x=>x.username===cb.value);
           if(u) engineers.push({username:u.username,name:u.name});
         });
       }

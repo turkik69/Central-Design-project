@@ -802,6 +802,18 @@ function handleExcelImport(file){
 /* أعمدة النمطين */
 const IMPORT_FULL_COLS=['اسم المشروع','رقم المشروع','النوع','الجهة الطالبة','المساحة','التكلفة','تاريخ الاستلام','تاريخ التسليم المتوقع','المهندس المعماري (رقم وظيفي أو اسم)','المهندس الإنشائي (رقم وظيفي أو اسم)','مهندس الخدمات (رقم وظيفي أو اسم)'];
 const IMPORT_SIMPLE_COLS=['اسم المشروع','رقم المشروع','الجهة الطالبة','تاريخ الاستلام','تاريخ التسليم المتوقع'];
+/* إدراج حساب المشرف الحالي ضمن موظفي القسم المعماري لأغراض التكليف فقط،
+   من دون إنشاء حساب مستخدم مكرر أو تغيير دوره أو صلاحياته. */
+function assignableStaff(dept){
+  const turki={username:ADMIN.user,name:'تركي بن خلفان اليحيائي',dept:'architectural',jobTitle:'مهندس تصميم داخلي'};
+  const staff=state.users.filter(u=>u.role!=='admin' && u.username && u.active!==false && (dept==='all'||u.dept===dept)).map(u=>({...u}));
+  if(dept==='all'||dept==='architectural'){
+    const found=staff.findIndex(u=>u.username===ADMIN.user);
+    if(found>=0)staff[found]={...staff[found],...turki};
+    else staff.push(turki);
+  }
+  return staff.sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar'));
+}
 /* يبني كائن مهندس من قيمة (رقم وظيفي أو اسم) ضمن قسم محدّد */
 function resolveEngineer(val, deptKey){
   const v=String(val||'').trim(); if(!v) return {engineers:[],engineer:'',engineerUsername:''};
@@ -810,6 +822,7 @@ function resolveEngineer(val, deptKey){
       || state.users.find(x=>x.username===v)
       || state.users.find(x=>(x.name||'')===v && x.dept===deptKey)
       || state.users.find(x=>(x.name||'')===v);
+  if(!u && deptKey==='architectural' && (v===ADMIN.user||v==='تركي بن خلفان اليحيائي'||v==='م. تركي بن خلفان اليحيائي')) u=assignableStaff('architectural').find(x=>x.username===ADMIN.user);
   if(u) return {engineers:[{username:u.username,name:u.name}], engineer:u.name, engineerUsername:u.username};
   // لم يُربط ⇒ نص حر
   return {engineers:[], engineer:v, engineerUsername:''};
@@ -2693,8 +2706,7 @@ function deptCard(title,prefixKey,d){
   const lockEnd   = !mayEditDates && !!d.endDate;
   const lockNote='<span style="color:var(--stop)" title="مقفل — لا يعدّله إلا المشرف أو رئيس القسم"> 🔒</span>';
   // قائمة مهندسي هذا القسم المسجّلين في النظام
-  const deptEngineers=state.users.filter(u=>u.role!=='admin' && u.dept===prefixKey)
-    .sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar'));
+  const deptEngineers=assignableStaff(prefixKey);
   // المهندسون المختارون حالياً (يدعم الصيغة الجديدة: مصفوفة، والقديمة: مفرد)
   let selected=[];
   if(Array.isArray(d.engineers)) selected=d.engineers.map(e=>e.username).filter(Boolean);
@@ -2928,9 +2940,9 @@ function renderPeopleOptions(host, dept, selected){
   let people;
   if(dept==='all'){
     // كل موظفي الدائرة (جميع الأقسام)
-    people=state.users.filter(u=>u.role!=='admin');
+    people=assignableStaff('all');
   }else{
-    people=state.users.filter(u=>u.role!=='admin' && u.dept===dept);
+    people=assignableStaff(dept);
     if(dept==='administration'){
       const have=new Set(people.map(u=>u.username));
       state.users.forEach(u=>{

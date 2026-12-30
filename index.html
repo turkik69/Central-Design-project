@@ -1405,39 +1405,68 @@ let opinionView=false;     // true = عرض شاشة الآراء الفنية �
 
 let opinionPeriodKind='month';
 let opinionPeriodKey='';
+function opinionValidDate(value){
+  const s=String(value||'').trim();
+  if(!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s))return '';
+  const d=new Date(s+'T12:00:00');
+  return Number.isFinite(d.getTime())&&periodDate(d)===s?s:'';
+}
+function opinionAllRecords(){
+  const records=[];
+  state.projects.forEach(p=>{
+    const stages=Array.isArray(p.opinionStages)?p.opinionStages:[];
+    if(stages.length){
+      stages.forEach((stage,i)=>{
+        const date=opinionValidDate(stage.date);
+        records.push({project:p,stage,date,number:stage.stage||i+1,
+          dateSource:date?'تاريخ تقديم الرأي':'غير مؤرخ',legacy:false});
+      });
+    }else if(p.overallStatus==='رأي فني'){
+      // السجلات التاريخية لا تُنسب إلى موعد التسليم المتوقع؛ يُستخدم الإنجاز الفعلي إن وُجد فقط.
+      const actualDates=['architectural','structural','services'].map(k=>
+        p[k]?.status==='لا يوجد'?'':opinionValidDate(p[k]?.actualDate)).filter(Boolean);
+      const date=actualDates.sort()[0]||'';
+      records.push({project:p,stage:{notes:p.executiveSummary||'',by:''},date,number:'—',
+        dateSource:date?'تاريخ إنجاز فعلي (سجل سابق)':'غير مؤرخ',legacy:true});
+    }
+  });
+  return records;
+}
 function opinionPeriodOptions(kind){
   const months=new Set([reportToday().slice(0,7)]);
-  state.projects.forEach(p=>(p.opinionStages||[]).forEach(s=>{
-    if(/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(String(s.date||'')))months.add(s.date.slice(0,7));
-  }));
-  return [...new Set([...months].map(m=>reportPeriodKey(kind,m)))].sort().reverse();
+  opinionAllRecords().forEach(r=>{if(r.date)months.add(r.date.slice(0,7));});
+  return ['all',...([...new Set([...months].map(m=>reportPeriodKey(kind,m)))].sort().reverse()),'undated'];
 }
 function opinionPeriodData(kind,key){
-  const spec=reportPeriodSpec(kind,key);
-  const rows=[];
-  state.projects.forEach(p=>(Array.isArray(p.opinionStages)?p.opinionStages:[]).forEach((stage,i)=>{
-    const date=String(stage.date||'');
-    if(date<spec.from||date>spec.to||!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
-    rows.push({project:p,stage,date,number:stage.stage||i+1});
-  }));
-  rows.sort((a,b)=>b.date.localeCompare(a.date)||String(a.project.name||'').localeCompare(String(b.project.name||''),'ar'));
-  const projects=[...new Set(rows.map(x=>x.project))];
-  return {...spec,rows,projects,count:rows.length,projectCount:projects.length};
+  const all=opinionAllRecords(),isAll=key==='all',isUndated=key==='undated';
+  const spec=isAll?{kind,key,from:'0000-01-01',to:'9999-12-31',label:'جميع الفترات'}
+    :isUndated?{kind,key,from:'',to:'',label:'آراء دون تاريخ مسجل'}
+    :reportPeriodSpec(kind,key);
+  const rows=all.filter(r=>isAll?true:isUndated?!r.date:
+    !!r.date&&r.date>=spec.from&&r.date<=spec.to);
+  // مصنف «جميع الفترات» يشمل المؤرخ وغير المؤرخ.
+  const selected=isAll?all:rows;
+  selected.sort((a,b)=>b.date.localeCompare(a.date)||String(a.project.name||'').localeCompare(String(b.project.name||''),'ar'));
+  const projects=[...new Set(selected.map(x=>x.project))];
+  const dated=selected.filter(x=>x.date).length;
+  const undated=selected.length-dated;
+  const legacy=selected.filter(x=>x.legacy).length;
+  return {...spec,rows:selected,projects,count:selected.length,projectCount:projects.length,dated,undated,legacy};
 }
 function opinionPeriodExport(kind,key,format){
   const data=opinionPeriodData(kind,key),esc=reportEsc;
-  const columns=['م','المشروع','رقم المشروع','الجهة الطالبة','مرحلة الرأي','تاريخ التقديم','مقدم الرأي','تفاصيل الرأي'];
-  const rows=data.rows.map((x,i)=>[i+1,x.project.name||'',x.project.projectNo||'',x.project.requestingEntity||'',x.number,x.date,x.stage.by||'',x.stage.notes||'']);
+  const columns=['م','المشروع','رقم المشروع','الجهة الطالبة','مرحلة الرأي','التاريخ المسجل','مصدر التاريخ','مقدم الرأي','تفاصيل الرأي'];
+  const rows=data.rows.map((x,i)=>[i+1,x.project.name||'',x.project.projectNo||'',x.project.requestingEntity||'',x.number,x.date||'غير مؤرخ',x.dateSource,x.stage.by||'',x.stage.notes||'']);
   if(format==='excel'){
     if(!window.XLSX){alert('تعذّر تحميل أداة Excel. حاول مجدداً.');return;}
     const X=window.XLSX,ws=X.utils.aoa_to_sheet([
       ['بلدية مسقط - المديرية العامة للشؤون الفنية - دائرة التصميم المركزي'],
       ['كشف الآراء الفنية - '+data.label],
-      ['عدد الآراء المقدمة',data.count,'عدد المشاريع',data.projectCount],
+      ['سجلات الآراء الفنية',data.count,'عدد المشاريع',data.projectCount,'غير مؤرخة',data.undated],
       [],columns,...rows
     ]);
     ws['!views']=[{RTL:true}];
-    ws['!cols']=[{wch:6},{wch:42},{wch:18},{wch:26},{wch:16},{wch:19},{wch:29},{wch:65}];
+    ws['!cols']=[{wch:6},{wch:42},{wch:18},{wch:26},{wch:16},{wch:19},{wch:30},{wch:29},{wch:65}];
     const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'الآراء الفنية');
     X.writeFile(wb,'الآراء_الفنية_'+data.key+'.xlsx');
     return;
@@ -1452,13 +1481,13 @@ function opinionPeriodExport(kind,key,format){
     header small{display:block;color:#d6e4dc;margin-bottom:8px}h1{margin:0;font-size:22px}header p{margin:9px 0 0;font-size:13px}
     .summary{display:flex;gap:15px;margin:16px 0}.summary div{border:1px solid #dbe6df;border-radius:8px;flex:1;padding:12px;background:#f6faf7}.summary b{display:block;font-size:23px;color:#185d45}.summary span{font-size:12px}
     table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px}th{background:#1f5d4c;color:white;padding:9px 6px}td{padding:9px 6px;border-bottom:1px solid #dfe7e1;vertical-align:top;overflow-wrap:anywhere;line-height:1.6}tbody tr:nth-child(even){background:#f4f8f5}tr{break-inside:avoid;page-break-inside:avoid}
-    th:nth-child(1){width:4%}th:nth-child(2){width:18%}th:nth-child(3){width:10%}th:nth-child(4){width:13%}th:nth-child(5){width:8%}th:nth-child(6){width:10%}th:nth-child(7){width:15%}th:nth-child(8){width:22%}
+    th:nth-child(1){width:4%}th:nth-child(2){width:18%}th:nth-child(3){width:10%}th:nth-child(4){width:13%}th:nth-child(5){width:8%}th:nth-child(6){width:10%}th:nth-child(7){width:15%}th:nth-child(8){width:12%}th:nth-child(9){width:17%}
     thead{display:table-header-group}.empty{text-align:center;padding:20px;color:#69796e}
     @media print{.actions{display:none}main{padding:0}header,th,.summary div{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
     </style></head><body><div class="actions"><strong>الآراء الفنية — ${esc(data.label)}</strong><button onclick="window.print()">طباعة / حفظ PDF</button></div><main>
     <header><small>بلدية مسقط - المديرية العامة للشؤون الفنية - دائرة التصميم المركزي</small><h1>تقرير الآراء الفنية</h1><p>${esc(data.label)} · ${esc(data.from)} إلى ${esc(data.to)}</p></header>
-    <section class="summary"><div><b>${data.count}</b><span>آراء فنية مقدمة خلال الفترة</span></div><div><b>${data.projectCount}</b><span>مشاريع شملتها الآراء</span></div></section>
-    <table><thead><tr>${columns.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(value=>`<td>${esc(value)}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="8" class="empty">لا توجد آراء فنية بتاريخ تقديم ضمن الفترة المختارة.</td></tr>'}</tbody></table>
+    <section class="summary"><div><b>${data.count}</b><span>سجلات الآراء الفنية</span></div><div><b>${data.projectCount}</b><span>مشاريع شملتها الآراء</span></div><div><b>${data.undated}</b><span>غير مؤرخة</span></div></section>
+    <table><thead><tr>${columns.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(value=>`<td>${esc(value)}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="9" class="empty">لا توجد آراء فنية ضمن الفترة المختارة.</td></tr>'}</tbody></table>
     </main></body></html>`;
   page.document.open();page.document.write(html);page.document.close();
 }
@@ -1500,7 +1529,7 @@ function updateGrid(){
   /* ── شاشة الآراء الفنية: تصفية حسب تاريخ تقديم مراحل الرأي ── */
   if(opinionView){
     const options=opinionPeriodOptions(opinionPeriodKind);
-    if(!options.includes(opinionPeriodKey))opinionPeriodKey=options[0]||reportPeriodKey(opinionPeriodKind,reportToday().slice(0,7));
+    if(!options.includes(opinionPeriodKey))opinionPeriodKey=opinionPeriodKey?'all':reportPeriodKey(opinionPeriodKind,reportToday().slice(0,7));
     const data=opinionPeriodData(opinionPeriodKind,opinionPeriodKey);
     const hostHead=document.createElement('div');
     hostHead.className='done-screen-head';
@@ -1520,22 +1549,22 @@ function updateGrid(){
         </select>
       </label>
       <label style="min-width:180px;flex:1;font-size:12px;font-weight:700;color:var(--oasis-700)">الفترة
-        <select class="inp" id="opnPeriodKey" style="margin-top:6px">${options.map(key=>`<option value="${key}" ${key===opinionPeriodKey?'selected':''}>${reportEsc(reportPeriodSpec(opinionPeriodKind,key).label)}</option>`).join('')}</select>
+        <select class="inp" id="opnPeriodKey" style="margin-top:6px">${options.map(key=>`<option value="${key}" ${key===opinionPeriodKey?'selected':''}>${reportEsc(key==='all'?'جميع الفترات':key==='undated'?'دون تاريخ مسجل':reportPeriodSpec(opinionPeriodKind,key).label)}</option>`).join('')}</select>
       </label>
       <button class="btn btn-ghost" id="opnExcel" style="border-color:#b99b51">تصدير Excel</button>
       <button class="btn btn-ghost" id="opnPDF" style="border-color:#1f5d4c">PDF / طباعة</button>
     </div>`);
     host.appendChild(controls);
     host.appendChild($(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:14px">
-      <div style="background:#f8f4e9;border:1px solid #e3d6b8;border-radius:12px;padding:16px"><b style="font-size:27px;color:#886b30">${data.count}</b><div style="font-size:13px;color:#5b513b">آراء فنية مقدمة خلال ${reportEsc(data.label)}</div></div>
-      <div style="background:var(--oasis-50);border:1px solid var(--line);border-radius:12px;padding:16px"><b style="font-size:27px;color:var(--oasis-700)">${data.projectCount}</b><div style="font-size:13px;color:var(--muted)">مشاريع شملتها الآراء</div></div></div>`));
+      <div style="background:#f8f4e9;border:1px solid #e3d6b8;border-radius:12px;padding:16px"><b style="font-size:27px;color:#886b30">${data.count}</b><div style="font-size:13px;color:#5b513b">سجلات الآراء الفنية — ${reportEsc(data.label)}</div></div>
+      <div style="background:var(--oasis-50);border:1px solid var(--line);border-radius:12px;padding:16px"><b style="font-size:27px;color:var(--oasis-700)">${data.projectCount}</b><div style="font-size:13px;color:var(--muted)">مشاريع شملتها الآراء</div></div><div style="background:#f8f8f4;border:1px solid var(--line);border-radius:12px;padding:16px"><b style="font-size:27px;color:var(--oasis-700)">${data.undated}</b><div style="font-size:13px;color:var(--muted)">سجلات دون تاريخ تقديم موثق</div></div></div>`));
     if(data.projectCount){
       const grid=document.createElement('div');grid.className='grid';
       data.projects.forEach(p=>grid.appendChild(renderCard(p)));
       host.appendChild(grid);
     }else host.appendChild($(`<div class="empty" style="padding:40px 20px">${I.report}
-      <p style="margin-top:10px;color:var(--muted)">لا توجد آراء فنية مقدمة بتاريخ مسجل خلال هذه الفترة.</p></div>`));
-    host.appendChild($(`<p style="font-size:12px;color:var(--muted);margin-top:13px">يُحسب كل رأي فني بتاريخ مرحلته المسجل، وتُعرض كل بطاقة مشروع مرة واحدة. الآراء بلا تاريخ تقديم لا تدخل في الأرقام الزمنية.</p>`));
+      <p style="margin-top:10px;color:var(--muted)">لا توجد سجلات رأي فني خلال الفترة المحددة. اختر «جميع الفترات» أو «دون تاريخ مسجل» لعرض السجلات القديمة.</p></div>`));
+    host.appendChild($(`<p style="font-size:12px;color:var(--muted);margin-top:13px">تُحسب المراحل بتاريخ تقديمها المسجل. تُدرج الآراء القديمة دون مراحل وفق تاريخ الإنجاز الفعلي إن وُجد مع توضيح مصدره، وتبقى السجلات بلا تاريخ في «دون تاريخ مسجل» أو «جميع الفترات»، دون نسبتها إلى شهر غير مؤكد.</p>`));
     hostHead.querySelector('#backAllOpn').onclick=()=>{opinionView=false;updateGrid();};
     controls.querySelector('#opnPeriodKind').onchange=e=>{
       opinionPeriodKind=e.target.value;opinionPeriodKey=reportPeriodKey(opinionPeriodKind,reportToday().slice(0,7));updateGrid();

@@ -5859,11 +5859,9 @@ function openReportsModal(){
   let selPeriodKind='month',selPeriodKey=reportPeriodKey('month',reportToday().slice(0,7)),selDescription='all',selType='all';
   const selectedSections=new Set(REPORT_SECTION_OPTIONS.map(x=>x[0]));
   const selectedWorkKinds=new Set(['technical','administrative']);
-  const selectedTypes=new Set(state.projects.map(reportProjectTypeName));
   const selectedGroups=new Set(REPORT_PROJECT_GROUPS.map(x=>x[0]));
   const selectedKpis=new Set(KPI_SECTION_OPTIONS.map(x=>x[0]));
-  const types=()=>[...new Set(state.projects.map(reportProjectTypeName))].sort((a,b)=>a.localeCompare(b,'ar'));
-  const config=()=>({sections:[...selectedSections].filter(k=>selectedWorkKinds.has(k==='administrative'?'administrative':'technical')),types:[...selectedTypes],groups:[...selectedGroups]});
+  const config=()=>({sections:[...selectedSections].filter(k=>selectedWorkKinds.has(k==='administrative'?'administrative':'technical')),types:[...new Set(state.projects.map(reportProjectTypeName))],groups:[...selectedGroups]});
   const overlay=$('<div class="overlay" id="reportsOverlay"></div>');
   const modal=$(`<div class="modal" style="max-width:1130px"><div class="modal-head"><h2>التقارير الدورية</h2><button class="icon-btn" id="x">${I.close}</button></div></div>`);
   const body=document.createElement('div');body.className='modal-body';modal.appendChild(body);overlay.appendChild(modal);
@@ -5871,11 +5869,9 @@ function openReportsModal(){
     const periodOptions=reportPeriodOptions(selPeriodKind);
     if(!periodOptions.includes(selPeriodKey))selPeriodKey=reportPeriodKey(selPeriodKind,reportToday().slice(0,7));
     const options=periodOptions.map(k=>`<option value="${k}" ${k===selPeriodKey?'selected':''}>${reportEsc(reportPeriodSpec(selPeriodKind,k).label)}</option>`).join('');
-    const typeOptions=types();
     const sections=REPORT_SECTION_OPTIONS.filter(([k])=>selDescription!=='completed'||k==='projects'||k==='administrative');
     const sectionChecks=sections.map(([k,label])=>`<label style="display:flex;gap:7px;align-items:center;font-size:12px;min-width:165px;flex:1"><input type="checkbox" data-rep-section="${k}" ${selectedSections.has(k)?'checked':''}>${reportEsc(label)}</label>`).join('');
     const groupChecks=REPORT_PROJECT_GROUPS.map(([id,title])=>`<label style="display:flex;gap:6px;align-items:center;font-size:12px;min-width:150px"><input type="checkbox" data-rep-group="${id}" ${selectedGroups.has(id)?'checked':''}>${reportEsc(title)}</label>`).join('');
-    const typeChecks=typeOptions.map(t=>`<label style="display:flex;gap:6px;align-items:center;font-size:12px;min-width:135px"><input type="checkbox" data-rep-type="${reportEsc(t)}" ${selectedTypes.has(t)?'checked':''}><span>${reportEsc(t)}</span></label>`).join('');
     const kpiChecks=KPI_SECTION_OPTIONS.map(([id,label])=>`<label style="display:flex;gap:7px;align-items:center;font-size:12px;min-width:155px"><input type="checkbox" data-rep-kpi="${id}" ${selectedKpis.has(id)?'checked':''}>${id} · ${reportEsc(label)}</label>`).join('');
     const hasData=sections.some(([id])=>config().sections.includes(id));
     const workChoices=[['technical','الأعمال الفنية: المشاريع والمقترحات والزيارات والاجتماعات والتحديات'],['administrative','الأعمال الإدارية والتنسيق']].map(([id,label])=>`<label style="display:flex;align-items:center;gap:8px;min-width:220px;font-size:13px"><input type="checkbox" data-rep-work="${id}" ${selectedWorkKinds.has(id)?'checked':''}>${label}</label>`).join('');
@@ -5905,11 +5901,6 @@ function openReportsModal(){
         <strong style="font-size:14px">اختر نوع الأعمال التي تريد استخراجها</strong><div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0;padding:10px;background:#eef5ef;border-radius:8px">${workChoices}</div><strong style="font-size:14px">اختر أقسام التقرير المراد استخراجها</strong>
         <div style="display:flex;gap:13px;flex-wrap:wrap;margin-top:10px">${sectionChecks}</div>
         <details style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px" open><summary style="font-weight:700;cursor:pointer">مجموعات المشاريع المستقلة (${selectedGroups.size} من ${REPORT_PROJECT_GROUPS.length})</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${groupChecks}</div></details>
-        <details style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
-          <summary style="font-weight:700;cursor:pointer">تصنيف أنواع المشاريع (${selectedTypes.size} من ${typeOptions.length})</summary>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${typeChecks}</div>
-          <p style="margin:7px 0 0;font-size:11px;color:var(--muted)">يسري اختيار الأنواع على المشاريع والمقترحات والأفكار فقط، دون الاجتماعات أو الأعمال الإدارية.</p>
-        </details>
         <details style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
           <summary style="font-weight:700;cursor:pointer">عناصر لوحة المؤشرات (1–7) عند تصدير المؤشرات والتقرير معاً</summary>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${kpiChecks}</div>
@@ -5940,10 +5931,6 @@ function openReportsModal(){
       selType='all';fill();
     });
     body.querySelectorAll('[data-rep-group]').forEach(el=>el.onchange=()=>{if(el.checked)selectedGroups.add(el.dataset.repGroup);else selectedGroups.delete(el.dataset.repGroup);fill();});
-    body.querySelectorAll('[data-rep-type]').forEach(el=>el.onchange=()=>{
-      if(el.checked)selectedTypes.add(el.dataset.repType);else selectedTypes.delete(el.dataset.repType);
-      fill();
-    });
     body.querySelectorAll('[data-rep-kpi]').forEach(el=>el.onchange=()=>{
       if(!el.checked&&selectedKpis.size===1){el.checked=true;return;}if(el.checked)selectedKpis.add(el.dataset.repKpi);else selectedKpis.delete(el.dataset.repKpi);
     });

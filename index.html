@@ -1718,12 +1718,12 @@ function completedReportSummary(d,options=null){
     </div><div class="pr-exec-story"><div><b>نطاق التقرير</b><p>الأعمال المكتملة خلال الفترة وفق تاريخ آخر تسليم فعلي للمشروع أو تاريخ إكمال العمل الإداري، دون احتساب المواعيد المتوقعة.</p></div></div></section>`;
 }
 function completedReportSections(d,options=null){
-  return `${reportSectionAllowed('all','projects',options)?`<section class="pr-section"><div class="pr-title"><span>01</span><h2>المشاريع والمقترحات والأفكار المكتملة · ${d.completedCount}</h2></div>${d.projects.length?completedReportTable(d.projects):'<p class="rp-empty">لا توجد مشاريع منجزة ذات تاريخ فعلي ضمن الفترة.</p>'}</section>`:''}
+  return `${reportSectionAllowed('all','projects',options)?`<section class="pr-section"><div class="pr-title"><span>01</span><h2>المشاريع والمقترحات والأفكار المكتملة · ${d.completedCount}</h2></div>${d.projects.length?reportCategoryGroups(d.projects).map(g=>`<div class="pr-group pr-group-active"><div class="pr-group-head"><h3>${reportEsc(g.title)}</h3><span>${g.projects.length} مكتمل</span></div>${completedReportTable(g.projects)}</div>`).join(''):'<p class="rp-empty">لا توجد مشاريع منجزة ذات تاريخ فعلي ضمن الفترة.</p>'}</section>`:''}
     ${reportSectionAllowed('all','administrative',options)?`<section class="pr-section"><div class="pr-title"><span>02</span><h2>الأعمال الإدارية المكتملة · ${d.workCount}</h2></div>${d.workCount?reportAdministrativeSection(d,d.administrative.items):'<p class="rp-empty">لا توجد أعمال إدارية مكتملة ضمن الفترة.</p>'}</section>`:''}`;
 }
 function completedReportSlides(kind,key,options=null){
   const d=completedReportData(kind,key,options),pages=[['الملخص التنفيذي',completedReportSummary(d,options)]];
-  if(reportSectionAllowed('all','projects',options))for(let i=0;i<d.projects.length;i+=7)pages.push(['المشاريع المكتملة',completedReportTable(d.projects.slice(i,i+7))]);
+  if(reportSectionAllowed('all','projects',options))for(const g of reportCategoryGroups(d.projects))for(let i=0;i<g.projects.length;i+=7)pages.push([g.title+' المكتملة',`<div class="pr-group pr-group-active"><div class="pr-group-head"><h3>${reportEsc(g.title)} · مكتملة</h3><span>${g.projects.length} مشروع</span></div>${completedReportTable(g.projects.slice(i,i+7))}</div>`]);
   if(reportSectionAllowed('all','administrative',options))for(let i=0;i<d.workCount;i+=5)pages.push(['الأعمال الإدارية المكتملة',reportAdministrativeSection(d,d.administrative.items.slice(i,i+5))]);
   return pages.map(([title,html],i)=>slideFrame(title,html,i+1,pages.length));
 }
@@ -1736,6 +1736,32 @@ const REPORT_SECTION_OPTIONS=[
  ['administrative','الأعمال الإدارية والتنسيق'],
  ['challenges','تحديات الدائرة']
 ];
+
+const REPORT_PROJECT_GROUPS=[
+ ['gardens','الحدائق'],
+ ['walkways','المماشي والمسارات'],
+ ['buildings','المباني والمرافق'],
+ ['proposals','المقترحات'],
+ ['ideas','الأفكار المبدئية'],
+ ['initiatives','المبادرات'],
+ ['opinions','الآراء الفنية'],
+ ['other','مشاريع وتصنيفات أخرى']
+];
+function reportProjectCategory(p){
+ const raw=[p.type,p.customType,p.overallStatus,p.name].filter(Boolean).join(' ').normalize('NFKC');
+ if(/مبادرة|مبادرات/.test(raw))return 'initiatives';
+ if(/فكرة مبدئية|أفكار مبدئية|فكره مبدئيه|الفكرة المبدئية/.test(raw))return 'ideas';
+ if(/مقترح|مقترحات/.test(raw))return 'proposals';
+ if(/رأي فني|رأى فني|آراء فنية/.test(raw))return 'opinions';
+ const kind=String(p.customType&&p.type==='أخرى'?p.customType:p.type||p.customType||'');
+ if(/حديقة|حدائق|منتزه|متنزه|تشجير/.test(kind))return 'gardens';
+ if(/ممشى|مشاة|مسار|ممر|دراجات/.test(kind))return 'walkways';
+ if(/مبنى|مباني|مرفق|واجهة|صالة|مركز/.test(kind))return 'buildings';
+ return 'other';
+}
+function reportCategoryGroups(projects){
+ return REPORT_PROJECT_GROUPS.map(([key,title])=>({key,title,projects:projects.filter(p=>reportProjectCategory(p)===key)})).filter(g=>g.projects.length);
+}
 function reportProjectTypeName(p){return String(p.customType||p.type||'غير محدد').trim()||'غير محدد';}
 function reportSectionAllowed(type,key,options){
   return (type==='all'||type===key)&&(!options?.sections||options.sections.includes(key));
@@ -1744,7 +1770,8 @@ function reportScopedData(kind,key,options){
   const data=reportPeriodData(kind,key);
   if(!options)return data;
   const allowed=new Set(options.types||[]);
-  const projects=reportSectionAllowed('all','projects',options)?data.projects.filter(p=>allowed.has(reportProjectTypeName(p))):[];
+  const categories=new Set(options.groups||REPORT_PROJECT_GROUPS.map(x=>x[0]));
+  const projects=reportSectionAllowed('all','projects',options)?data.projects.filter(p=>allowed.has(reportProjectTypeName(p))&&categories.has(reportProjectCategory(p))):[];
   const projectSet=new Set(projects);
   const done=data.done.filter(x=>projectSet.has(x.p)),planned=data.planned.filter(x=>projectSet.has(x.p));
   const byDept=DEPT_MAP.map(([key,label])=>({label,done:done.filter(x=>x.dept===key).length,planned:planned.filter(x=>x.dept===key).length}));
@@ -5292,15 +5319,13 @@ function reportActivitySection(entries,kind,number){
 }
 
 function reportProjectGroups(d){
-  const groups=[{title:'مشاريع جاري تنفيذها',tone:'attention',projects:[]},{title:'جارية أو قيد التصميم',tone:'active',projects:[]},{title:'مكتملة',tone:'complete',projects:[]},{title:'حالات أخرى',tone:'other',projects:[]}];
-  d.projects.forEach(p=>{
-    const overdue=d.planned.some(x=>x.p===p&&x.sec.status!=='مكتمل'&&x.sec.endDate<reportToday());
-    const group=isEffectivelyDone(p)?groups[2]:['متوقف الى اشعار اخر','الغي المشروع'].includes(p.overallStatus)?groups[3]:p.riskLevel==='مرتفع'||p.blocker||p.decisionRequired||overdue||DEPT_MAP.some(([key])=>p[key]?.status!=='لا يوجد'&&p[key]?.delayReason)?groups[0]:groups[1];
-    group.projects.push(p);
-  });
-  groups.forEach(g=>g.projects.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar')));
-  return groups.filter(g=>g.projects.length);
+  return reportCategoryGroups(d.projects).map(group=>({
+    ...group,tone:['gardens','walkways','buildings'].includes(group.key)?'active':
+      ['proposals','ideas','initiatives'].includes(group.key)?'attention':'other',
+    projects:group.projects.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'))
+  }));
 }
+
 function reportBriefText(value,max=95){const s=String(value||'').replace(/\s+/g,' ').trim();return s.length>max?s.slice(0,max-1).trimEnd()+'…':s;}
 function reportProjectMatrix(projects,d){
   const esc=reportEsc;
@@ -5716,9 +5741,10 @@ function openReportsModal(){
   let selPeriodKind='month',selPeriodKey=reportPeriodKey('month',reportToday().slice(0,7)),selDescription='all',selType='all';
   const selectedSections=new Set(REPORT_SECTION_OPTIONS.map(x=>x[0]));
   const selectedTypes=new Set(state.projects.map(reportProjectTypeName));
+  const selectedGroups=new Set(REPORT_PROJECT_GROUPS.map(x=>x[0]));
   const selectedKpis=new Set(KPI_SECTION_OPTIONS.map(x=>x[0]));
   const types=()=>[...new Set(state.projects.map(reportProjectTypeName))].sort((a,b)=>a.localeCompare(b,'ar'));
-  const config=()=>({sections:[...selectedSections],types:[...selectedTypes]});
+  const config=()=>({sections:[...selectedSections],types:[...selectedTypes],groups:[...selectedGroups]});
   const overlay=$('<div class="overlay" id="reportsOverlay"></div>');
   const modal=$(`<div class="modal" style="max-width:1130px"><div class="modal-head"><h2>التقارير الدورية</h2><button class="icon-btn" id="x">${I.close}</button></div></div>`);
   const body=document.createElement('div');body.className='modal-body';modal.appendChild(body);overlay.appendChild(modal);
@@ -5729,6 +5755,7 @@ function openReportsModal(){
     const typeOptions=types();
     const sections=REPORT_SECTION_OPTIONS.filter(([k])=>selDescription!=='completed'||k==='projects'||k==='administrative');
     const sectionChecks=sections.map(([k,label])=>`<label style="display:flex;gap:7px;align-items:center;font-size:12px;min-width:165px;flex:1"><input type="checkbox" data-rep-section="${k}" ${selectedSections.has(k)?'checked':''}>${reportEsc(label)}</label>`).join('');
+    const groupChecks=REPORT_PROJECT_GROUPS.map(([id,title])=>`<label style="display:flex;gap:6px;align-items:center;font-size:12px;min-width:150px"><input type="checkbox" data-rep-group="${id}" ${selectedGroups.has(id)?'checked':''}>${reportEsc(title)}</label>`).join('');
     const typeChecks=typeOptions.map(t=>`<label style="display:flex;gap:6px;align-items:center;font-size:12px;min-width:135px"><input type="checkbox" data-rep-type="${reportEsc(t)}" ${selectedTypes.has(t)?'checked':''}><span>${reportEsc(t)}</span></label>`).join('');
     const kpiChecks=KPI_SECTION_OPTIONS.map(([id,label])=>`<label style="display:flex;gap:7px;align-items:center;font-size:12px;min-width:155px"><input type="checkbox" data-rep-kpi="${id}" ${selectedKpis.has(id)?'checked':''}>${id} · ${reportEsc(label)}</label>`).join('');
     const hasData=sections.some(([id])=>selectedSections.has(id));
@@ -5757,7 +5784,8 @@ function openReportsModal(){
       <section style="background:#f7faf7;border:1px solid var(--line);border-radius:12px;padding:13px;margin:12px 0;direction:rtl">
         <strong style="font-size:14px">اختر أقسام التقرير المراد استخراجها</strong>
         <div style="display:flex;gap:13px;flex-wrap:wrap;margin-top:10px">${sectionChecks}</div>
-        <details style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px" open>
+        <details style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px" open><summary style="font-weight:700;cursor:pointer">مجموعات المشاريع المستقلة (${selectedGroups.size} من ${REPORT_PROJECT_GROUPS.length})</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${groupChecks}</div></details>
+        <details style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
           <summary style="font-weight:700;cursor:pointer">تصنيف أنواع المشاريع (${selectedTypes.size} من ${typeOptions.length})</summary>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${typeChecks}</div>
           <p style="margin:7px 0 0;font-size:11px;color:var(--muted)">يسري اختيار الأنواع على المشاريع والمقترحات والأفكار فقط، دون الاجتماعات أو الأعمال الإدارية.</p>
@@ -5790,6 +5818,7 @@ function openReportsModal(){
       if(el.checked)selectedSections.add(el.dataset.repSection);else selectedSections.delete(el.dataset.repSection);
       selType='all';fill();
     });
+    body.querySelectorAll('[data-rep-group]').forEach(el=>el.onchange=()=>{if(el.checked)selectedGroups.add(el.dataset.repGroup);else selectedGroups.delete(el.dataset.repGroup);fill();});
     body.querySelectorAll('[data-rep-type]').forEach(el=>el.onchange=()=>{
       if(el.checked)selectedTypes.add(el.dataset.repType);else selectedTypes.delete(el.dataset.repType);
       fill();

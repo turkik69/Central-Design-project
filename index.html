@@ -1718,12 +1718,12 @@ function completedReportSummary(d,options=null){
     </div><div class="pr-exec-story"><div><b>نطاق التقرير</b><p>الأعمال المكتملة خلال الفترة وفق تاريخ آخر تسليم فعلي للمشروع أو تاريخ إكمال العمل الإداري، دون احتساب المواعيد المتوقعة.</p></div></div></section>`;
 }
 function completedReportSections(d,options=null){
-  return `${reportSectionAllowed('all','projects',options)?`<section class="pr-section"><div class="pr-title"><span>01</span><h2>المشاريع والمقترحات والأفكار المكتملة · ${d.completedCount}</h2></div>${d.projects.length?reportCategoryGroups(d.projects).map(g=>`<div class="pr-group pr-group-active"><div class="pr-group-head"><h3>${reportEsc(g.title)}</h3><span>${g.projects.length} مكتمل</span></div>${completedReportTable(g.projects)}</div>`).join(''):'<p class="rp-empty">لا توجد مشاريع منجزة ذات تاريخ فعلي ضمن الفترة.</p>'}</section>`:''}
+  return `${reportSectionAllowed('all','projects',options)?`<section class="pr-section"><div class="pr-title"><span>01</span><h2>المشاريع والمقترحات والأفكار المكتملة · ${d.completedCount}</h2></div>${d.projects.length?reportCategoryGroups(d.projects).map(g=>`<div class="pr-group pr-group-active"><div class="pr-group-head"><h3>${reportEsc(g.title)}</h3><span>${g.projects.length} مكتمل</span></div>${reportProjectCards(g.projects,d,true)}</div>`).join(''):'<p class="rp-empty">لا توجد مشاريع منجزة ذات تاريخ فعلي ضمن الفترة.</p>'}</section>`:''}
     ${reportSectionAllowed('all','administrative',options)?`<section class="pr-section"><div class="pr-title"><span>02</span><h2>الأعمال الإدارية المكتملة · ${d.workCount}</h2></div>${d.workCount?reportAdministrativeSection(d,d.administrative.items):'<p class="rp-empty">لا توجد أعمال إدارية مكتملة ضمن الفترة.</p>'}</section>`:''}`;
 }
 function completedReportSlides(kind,key,options=null){
   const d=completedReportData(kind,key,options),pages=[['الملخص التنفيذي',completedReportSummary(d,options)]];
-  if(reportSectionAllowed('all','projects',options))for(const g of reportCategoryGroups(d.projects))for(let i=0;i<g.projects.length;i+=7)pages.push([g.title+' المكتملة',`<div class="pr-group pr-group-active"><div class="pr-group-head"><h3>${reportEsc(g.title)} · مكتملة</h3><span>${g.projects.length} مشروع</span></div>${completedReportTable(g.projects.slice(i,i+7))}</div>`]);
+  if(reportSectionAllowed('all','projects',options))for(const g of reportCategoryGroups(d.projects))for(let i=0;i<g.projects.length;i+=5)pages.push([g.title+' المكتملة',`<div class="pr-group pr-group-active"><div class="pr-group-head"><h3>${reportEsc(g.title)} · مكتملة</h3><span>${g.projects.length} مشروع</span></div>${reportProjectCards(g.projects.slice(i,i+5),d,true)}</div>`]);
   if(reportSectionAllowed('all','administrative',options))for(let i=0;i<d.workCount;i+=5)pages.push(['الأعمال الإدارية المكتملة',reportAdministrativeSection(d,d.administrative.items.slice(i,i+5))]);
   return pages.map(([title,html],i)=>slideFrame(title,html,i+1,pages.length));
 }
@@ -1789,12 +1789,12 @@ function reportSlides(selType,periodKind,periodKey,description='all',options=nul
   const d=reportScopedData(periodKind,periodKey,options),contents=[];
   contents.push(['الملخص التنفيذي',reportExecutiveSummary(d,selType,options)]);
   if(reportSectionAllowed(selType,'projects',options)){
-    const pageSize=8;
+    const pageSize=5;
     for(const group of reportProjectGroups(d)){
       const pages=Math.ceil(group.projects.length/pageSize);
       for(let page=0;page<pages;page++){
         const rows=group.projects.slice(page*pageSize,(page+1)*pageSize);
-        contents.push([`المشاريع · ${group.title}`,`<div class="pr-group pr-group-${group.tone}"><div class="pr-group-head"><h3>${reportEsc(group.title)}</h3><span>${group.projects.length} مشروع · صفحة ${page+1} من ${pages}</span></div>${reportProjectMatrix(rows,d)}</div>`]);
+        contents.push([`المشاريع · ${group.title}`,`<div class="pr-group pr-group-${group.tone}"><div class="pr-group-head"><h3>${reportEsc(group.title)}</h3><span>${group.projects.length} مشروع · صفحة ${page+1} من ${pages}</span></div>${reportProjectCards(rows,d)}</div>`]);
       }
     }
   }
@@ -5340,6 +5340,30 @@ function reportProjectGroups(d){
 }
 
 function reportBriefText(value,max=95){const s=String(value||'').replace(/\s+/g,' ').trim();return s.length>max?s.slice(0,max-1).trimEnd()+'…':s;}
+
+/* بطاقات مستقلة حسب نوع المشروع، مناسبة للعرض والطباعة ولا تنقسم بين الصفحات. */
+function reportProjectCards(projects,d,completedOnly=false){
+ const esc=reportEsc;
+ const css='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0 16px';
+ return '<div class="pr-project-cards" style="'+css+'">'+projects.map(p=>{
+   const active=DEPT_MAP.map(([k,label])=>({label,sec:p[k]})).filter(x=>x.sec&&x.sec.status&&x.sec.status!=='لا يوجد'&&x.sec.status!=='قيد الانتظار');
+   const done=isEffectivelyDone(p),status=done?'مكتمل':p.overallStatus||'جاري العمل عليها';
+   const date=completedOnly?(p._reportCompletedDate||'—'):projectActualCompletionDate(p)||p.endDate||'—';
+   const details=[p.blocker,p.decisionRequired,p.nextAction].filter(Boolean).join(' · ');
+   const dept=active.map(x=>x.label.replace('القسم ','')+' · '+x.sec.status).join('، ')||'لا توجد أعمال أقسام مسجلة';
+   const labelStyle='font-size:10px;color:#69796f;font-weight:600;display:block;margin-bottom:3px';
+   const valueStyle='font-size:12px;font-weight:700;color:#16483c;overflow-wrap:anywhere;line-height:1.5';
+   return '<article data-report-project="'+esc(p.id||'')+'" role="button" tabindex="0" style="break-inside:avoid;page-break-inside:avoid;background:#fff;border:1px solid #dbe6dd;border-top:4px solid '+(done?'#1f7557':'#c7a75e')+';border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;gap:10px;min-width:0;box-shadow:0 2px 8px #16443a0b">'+
+     '<div style="display:flex;align-items:start;justify-content:space-between;gap:12px"><div><small style="'+labelStyle+'">'+esc(p.projectNo||'بلا رقم')+'</small><strong style="font-size:15px;line-height:1.5;color:#16443a;display:block">'+esc(p.name||'مشروع بلا اسم')+'</strong></div><span style="flex:none;font-weight:700;background:'+(done?'#e5f4eb':'#fff4da')+';color:#1f5d4c;padding:4px 9px;border-radius:8px;font-size:11px">'+esc(status)+'</span></div>'+
+     '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;border-top:1px solid #e1eae3;padding-top:9px">'+
+     '<div><span style="'+labelStyle+'">التصنيف</span><b style="'+valueStyle+'">'+esc(p.customType||p.type||'—')+'</b></div>'+
+     '<div><span style="'+labelStyle+'">الجهة الطالبة</span><b style="'+valueStyle+'">'+esc(p.requestingEntity||'—')+'</b></div>'+
+     '<div><span style="'+labelStyle+'">'+(completedOnly?'تاريخ الإنجاز الفعلي':'آخر تاريخ مسجل')+'</span><b style="'+valueStyle+'">'+esc(date)+'</b></div>'+
+     '<div><span style="'+labelStyle+'">الأقسام ذات الأعمال</span><b style="'+valueStyle+'">'+esc(dept)+'</b></div></div>'+
+     (details?'<p style="font-size:11px;color:#5b6e63;line-height:1.6;padding-top:8px;border-top:1px solid #e1eae3;margin:0">'+esc(reportBriefText(details,130))+'</p>':'')+
+   '</article>';
+ }).join('')+'</div>';
+}
 function reportProjectMatrix(projects,d){
   const esc=reportEsc;
   return `<div class="pr-matrix-wrap"><table class="pr-matrix"><thead><tr><th>المشروع والجهة</th><th>الحالة والأقسام</th><th>الموعد</th><th>حالة التسليم خلال الفترة</th><th>ملاحظات المشروع</th></tr></thead><tbody>${projects.map(p=>{
@@ -5354,7 +5378,7 @@ function reportProjectMatrix(projects,d){
 }
 function reportProjectPortfolio(d){
   const esc=reportEsc,groups=reportProjectGroups(d);
-  return `<section class="pr-section"><div class="pr-title"><span>01</span><h2>قائمة المشاريع · ${d.projects.length}</h2></div><p class="pr-caption">تصنيف المشاريع حسب الحاجة للمتابعة والحالة العامة. تفتح تفاصيل المشاريع بالنقر على صف المشروع داخل المنصة.</p>${groups.map(g=>`<div class="pr-group pr-group-${g.tone}"><div class="pr-group-head"><h3>${esc(g.title)}</h3><span>${g.projects.length} ${reportProjectWording(g.projects.length)}</span></div>${reportProjectMatrix(g.projects,d)}</div>`).join('')||'<p class="rp-empty">لا توجد مشاريع لهذه الفترة.</p>'}</section>`;
+  return `<section class="pr-section"><div class="pr-title"><span>01</span><h2>قائمة المشاريع · ${d.projects.length}</h2></div><p class="pr-caption">تصنيف المشاريع حسب الحاجة للمتابعة والحالة العامة. تفتح تفاصيل المشاريع بالنقر على صف المشروع داخل المنصة.</p>${groups.map(g=>`<div class="pr-group pr-group-${g.tone}"><div class="pr-group-head"><h3>${esc(g.title)}</h3><span>${g.projects.length} ${reportProjectWording(g.projects.length)}</span></div>${reportProjectCards(g.projects,d)}</div>`).join('')||'<p class="rp-empty">لا توجد مشاريع لهذه الفترة.</p>'}</section>`;
 }
 
 function reportChallengeSection(d,entries=d.challenges.items,page=0,pages=0){
@@ -5723,8 +5747,8 @@ function exportPeriodExcel(selType,periodKind,periodKey,description='all',option
       X.utils.book_append_sheet(book,ws,name);
     };
     add('الملخص التنفيذي',['المؤشر','العدد'],[['إجمالي الأعمال المكتملة',d.totalCompleted],...(reportSectionAllowed('all','projects',options)?[['المشاريع والمقترحات والأفكار',d.completedCount]]:[]),...(reportSectionAllowed('all','administrative',options)?[['الأعمال الإدارية المكتملة',d.workCount]]:[])]);
-    if(reportSectionAllowed('all','projects',options))add('المشاريع المكتملة',['المشروع','رقمه','النوع','الجهة','آخر تسليم فعلي','الحالة'],
-      d.projects.map(p=>[p.name||'',p.projectNo||'',p.customType||p.type||'',p.requestingEntity||'',p._reportCompletedDate,'مكتمل']));
+    if(reportSectionAllowed('all','projects',options))reportCategoryGroups(d.projects).forEach(g=>add(g.title,['المشروع','رقمه','النوع','الجهة','آخر تسليم فعلي','الحالة'],
+      g.projects.map(p=>[p.name||'',p.projectNo||'',p.customType||p.type||'',p.requestingEntity||'',p._reportCompletedDate,'مكتمل'])));
     if(reportSectionAllowed('all','administrative',options))add('الأعمال المكتملة',['العمل','النوع','المسؤول','تاريخ الإنجاز','التفاصيل'],
       d.administrative.items.map(w=>[w.title||'',w.category||'',w.by||'',w.date,[w.desc,w.notes].filter(Boolean).join(' · ')]));
     X.writeFile(book,'التقرير_المكتمل_'+d.key+'.xlsx');return;

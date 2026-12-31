@@ -5603,11 +5603,77 @@ function openSlideDeck(title,slides,downloadNow=false,exports={}){
         page.style.minHeight='0';page.style.height='auto';page.style.maxHeight='none';
         page.style.margin='0';page.style.overflow='visible';page.style.boxShadow='none';page.style.borderRadius='0';
         status.textContent='جارٍ تجهيز الشريحة '+(i+1)+' من '+pages.length+'…';
-        const canvas=await win.html2canvas(page,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:Math.max(win.innerWidth,page.scrollWidth)});
-        const ratio=Math.min(13.333/canvas.width,7.5/canvas.height),w=canvas.width*ratio,h=canvas.height*ratio;
-        const slide=pptx.addSlide();slide.background={color:'FFFFFF'};
-        slide.addImage({data:canvas.toDataURL('image/png'),x:(13.333-w)/2,y:(7.5-h)/2,w,h});
-        canvas.width=0;canvas.height=0;
+        // Keep page decoration and charts as a high-resolution background while exporting
+        // every visible HTML text node (including numeric labels) as a separate native PPTX text box.
+        // Text is hidden only during capture, preserving original layout and geometry.
+        const pptTextItems=[],pptRestorations=[];
+        const pageBounds=page.getBoundingClientRect();
+        const walker=win.document.createTreeWalker(page,win.NodeFilter.SHOW_TEXT);
+        const textNodes=[];
+        while(walker.nextNode()){
+          const node=walker.currentNode,el=node.parentElement;
+          if(!el||!node.textContent?.trim()||el.closest('script,style,textarea,select,button,.deck-toolbar'))continue;
+          if(el.closest('svg'))continue; // SVG labels handled independently below
+          const computed=win.getComputedStyle(el);
+          if(computed.display==='none'||computed.visibility==='hidden'||Number(computed.opacity)===0)continue;
+          textNodes.push(node);
+        }
+        const parseColor=value=>{
+          const match=String(value||'').match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+          return match?[...match.slice(1,4)].map(x=>Math.max(0,Math.min(255,Number(x))).toString(16).padStart(2,'0')).join('').toUpperCase():'243C33';
+        };
+        const textRecord=(text,rect,style)=>{
+          if(!text.trim()||rect.width<1||rect.height<1||Number(style.opacity)===0)return;
+          pptTextItems.push({text:text.trim(),rect,px:Math.max(8,parseFloat(style.fontSize)||13),
+            color:parseColor(style.color),bold:parseInt(style.fontWeight,10)>=600||style.fontWeight==='bold',
+            italic:style.fontStyle==='italic',align:style.textAlign,rtl:style.direction!=='ltr'});
+        };
+        try{
+          for(const node of textNodes){
+            const parent=node.parentElement,style=win.getComputedStyle(parent);
+            const wrapper=win.document.createElement('span');
+            wrapper.textContent=node.textContent;
+            node.replaceWith(wrapper);
+            const rect=wrapper.getBoundingClientRect();
+            textRecord(wrapper.textContent,rect,style);
+            wrapper.style.setProperty('color','transparent','important');
+            wrapper.style.setProperty('-webkit-text-fill-color','transparent','important');
+            wrapper.style.setProperty('text-shadow','none','important');
+            pptRestorations.push(()=>wrapper.replaceWith(node));
+          }
+          for(const svgText of page.querySelectorAll('svg text')){
+            if(svgText.closest('[hidden]'))continue;
+            const style=win.getComputedStyle(svgText),rect=svgText.getBoundingClientRect();
+            textRecord(svgText.textContent,rect,style);
+            const prev=svgText.style.opacity;
+            svgText.style.opacity='0';
+            pptRestorations.push(()=>{svgText.style.opacity=prev;});
+          }
+          if(win.document.fonts?.ready)await win.document.fonts.ready;
+          const canvas=await win.html2canvas(page,{scale:2,useCORS:true,backgroundColor:'#fff',
+            logging:false,windowWidth:Math.max(win.innerWidth,page.scrollWidth)});
+          const ratio=Math.min(13.333/canvas.width,7.5/canvas.height),w=canvas.width*ratio,h=canvas.height*ratio;
+          const slide=pptx.addSlide();slide.background={color:'FFFFFF'};
+          const offX=(13.333-w)/2,offY=(7.5-h)/2;
+          slide.addImage({data:canvas.toDataURL('image/png'),x:offX,y:offY,w,h});
+          const scale=w/Math.max(1,pageBounds.width);
+          for(const item of pptTextItems){
+            const x=offX+(item.rect.left-pageBounds.left)*scale;
+            const y=offY+(item.rect.top-pageBounds.top)*scale;
+            const boxW=Math.min(13.333-x,Math.max(0.1,item.rect.width*scale+0.08));
+            const boxH=Math.min(7.5-y,Math.max(0.1,item.rect.height*scale+0.05));
+            if(x<0||y<0||boxW<=0||boxH<=0||x>13.25||y>7.45)continue;
+            const fontSize=Math.max(6,Math.min(72,item.px*scale*72));
+            slide.addText(item.text,{x,y,w:boxW,h:boxH,fontFace:'Arial',fontSize,
+              color:item.color,bold:item.bold,italic:item.italic,
+              margin:0,breakLine:false,rtlMode:item.rtl,
+              align:item.align==='center'?'center':item.align==='left'?'left':'right',
+              valign:'mid',transparency:0,fit:'shrink'});
+          }
+          canvas.width=0;canvas.height=0;
+        }finally{
+          for(let n=pptRestorations.length-1;n>=0;n--)pptRestorations[n]();
+        }
       }
       await pptx.writeFile({fileName:title.replace(/[\\/:*?"<>|]/g,'-')+'.pptx'});
       status.textContent='اكتمل تنزيل PowerPoint.';

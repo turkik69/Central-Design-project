@@ -4847,10 +4847,17 @@ function reportUniqueProjects(items){return new Set((items||[]).map(x=>x.p?.id||
 const KPI_SECTION_OPTIONS=[['1','حركة الإنجاز'],['2','حالة المشاريع'],['3','أداء الأقسام'],['4','توزيع أنواع المشاريع'],['5','أولويات العمل'],['6','الأعمال الإدارية والتنسيق'],['7','تحديات الدائرة']];
 function selectedKpiSectionCSS(selected,scope){
   const ids=new Set((selected||['1','2','3','4','5','6','7']).map(String));
-  const map=scope==='poster'?[1,2,3,4,5,6,7]:[1,2,3,4,5,6,6,7];
-  const selector=scope==='poster'?'kpost-grid>.kpost-panel':'kd-layout>.kd-panel';
-  const css=map.map((id,i)=>ids.has(String(id))?'':'.'+selector+':nth-child('+(i+1)+'){display:none!important}').filter(Boolean).join('');
-  return css?'<style>'+css+'</style>':'';
+  const selectors=[];
+  if(scope==='poster'){
+    for(let i=1;i<=6;i++)if(!ids.has(String(i)))selectors.push('.kpost-grid>.kpost-panel:nth-child('+i+')');
+    if(!ids.has('7'))selectors.push('.kpost>.kpost-panel');
+  }else{
+    const sections=[1,2,3,4,5,6,6,7];
+    sections.forEach((id,i)=>{if(!ids.has(String(id)))selectors.push('.kd-layout>.kd-panel:nth-child('+(i+1)+')');});
+    const tileSections=[2,2,2,3,3,7,5];
+    tileSections.forEach((id,i)=>{if(!ids.has(String(id)))selectors.push('.kd-stats>.kd-stat:nth-child('+(i+1)+')');});
+  }
+  return selectors.length?'<style>'+selectors.join(',')+'{display:none!important}</style>':'';
 }
 function kpiDashboardHTML(selected){
   const m=kpiVisualModel(),{d,departments,total,completed,due,onTime,statuses,priorities,missingDates,trend}=m,esc=reportEsc;
@@ -4932,7 +4939,7 @@ function openKpiModal(){
     const yearOptions=[...new Set([kpiYear,...reportPeriodOptions('year').map(Number)])].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${y===kpiYear?'selected':''}>${y}</option>`).join('');
     let html=`<div class="pr-controls"><label>فترة القياس<select class="inp" id="kpiPeriodSel"><option value="all" ${kpiPeriod==='all'?'selected':''}>كل الفترات</option><option value="month" ${kpiPeriod==='month'?'selected':''}>الشهر الحالي</option><option value="selectedMonth" ${kpiPeriod==='selectedMonth'?'selected':''}>شهر محدد</option><option value="quarter" ${kpiPeriod==='quarter'?'selected':''}>الربع الحالي</option><option value="q1" ${kpiPeriod==='q1'?'selected':''}>الربع الأول</option><option value="q2" ${kpiPeriod==='q2'?'selected':''}>الربع الثاني</option><option value="q3" ${kpiPeriod==='q3'?'selected':''}>الربع الثالث</option><option value="q4" ${kpiPeriod==='q4'?'selected':''}>الربع الرابع</option><option value="half" ${kpiPeriod==='half'?'selected':''}>النصف الحالي</option><option value="year" ${kpiPeriod==='year'?'selected':''}>العام الحالي</option></select></label>${isSelectedQuarter?`<label>العام<select class="inp" id="kpiYearSel">${yearOptions}</select></label>`:''}${kpiPeriod==='selectedMonth'?`<label>الشهر<input class="inp" id="kpiMonthSel" type="month" value="${kpiMonth}"></label>`:''}<span style="color:var(--oasis-700);font-weight:700">${reportEsc(rangeLabel)}</span></div><section class="pr-custom-filter" style="border:1px solid var(--line);border-radius:12px;margin:10px 0 16px;padding:12px;background:#f6faf7"><strong>عناصر لوحة المؤشرات المراد عرضها وتصديرها</strong><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:9px">${KPI_SECTION_OPTIONS.map(([id,label])=>`<label style="display:flex;align-items:center;gap:5px;font-size:12px;min-width:145px"><input type="checkbox" data-kpi-item="${id}" ${chosenKpis.has(id)?'checked':''}> ${id} · ${label}</label>`).join('')}</div></section>${leadershipKpiHTML([...chosenKpis])}`;
     body.innerHTML=html;
-    body.querySelectorAll('[data-kpi-item]').forEach(input=>input.onchange=()=>{if(input.checked)chosenKpis.add(input.dataset.kpiItem);else chosenKpis.delete(input.dataset.kpiItem);fill();});
+    body.querySelectorAll('[data-kpi-item]').forEach(input=>input.onchange=()=>{if(!input.checked&&chosenKpis.size===1){input.checked=true;return;}if(input.checked)chosenKpis.add(input.dataset.kpiItem);else chosenKpis.delete(input.dataset.kpiItem);fill();});
     const ps=body.querySelector('#kpiPeriodSel');
     if(ps) ps.onchange=()=>{ kpiPeriod=ps.value; fill(); };
     const ys=body.querySelector('#kpiYearSel');
@@ -5781,7 +5788,7 @@ function openReportsModal(){
       fill();
     });
     body.querySelectorAll('[data-rep-kpi]').forEach(el=>el.onchange=()=>{
-      if(el.checked)selectedKpis.add(el.dataset.repKpi);else selectedKpis.delete(el.dataset.repKpi);
+      if(!el.checked&&selectedKpis.size===1){el.checked=true;return;}if(el.checked)selectedKpis.add(el.dataset.repKpi);else selectedKpis.delete(el.dataset.repKpi);
     });
     body.querySelectorAll('[data-report-project]').forEach(card=>{
       const open=()=>{const p=state.projects.find(x=>String(x.id||'')===card.dataset.reportProject);if(p)openProjectOverview(p);};

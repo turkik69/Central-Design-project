@@ -4817,14 +4817,22 @@ function reportProjectWording(n,type='period'){
  return value===1?'مشروع خلال الشهر':'مشاريع خلال الشهر';
 }
 function reportUniqueProjects(items){return new Set((items||[]).map(x=>x.p?.id||x.p?.projectNo||x.p).filter(Boolean)).size;}
-function kpiDashboardHTML(){
+const KPI_SECTION_OPTIONS=[['1','حركة الإنجاز'],['2','حالة المشاريع'],['3','أداء الأقسام'],['4','توزيع أنواع المشاريع'],['5','أولويات العمل'],['6','الأعمال الإدارية والتنسيق'],['7','تحديات الدائرة']];
+function selectedKpiSectionCSS(selected,scope){
+  const ids=new Set((selected||['1','2','3','4','5','6','7']).map(String));
+  const map=scope==='poster'?[1,2,3,4,5,6,7]:[1,2,3,4,5,6,6,7];
+  const selector=scope==='poster'?'kpost-grid>.kpost-panel':'kd-layout>.kd-panel';
+  const css=map.map((id,i)=>ids.has(String(id))?'':'.'+selector+':nth-child('+(i+1)+'){display:none!important}').filter(Boolean).join('');
+  return css?'<style>'+css+'</style>':'';
+}
+function kpiDashboardHTML(selected){
   const m=kpiVisualModel(),{d,departments,total,completed,due,onTime,statuses,priorities,missingDates,trend}=m,esc=reportEsc;
   const completion=total?Math.round(completed/total*100):null,punctuality=due?Math.round(onTime/due*100):null;
   const decision=d.projects.filter(p=>p.decisionRequired).length;
   const admin=d.administrative,challenges=d.challenges;
   const stat=(value,label,sub)=>`<div class="kd-stat"><b>${value}</b><strong>${label}</strong><small>${sub}</small></div>`;
   const donut=statuses.map(([label,n])=>n),sum=Math.max(1,d.projects.length),p1=Math.round(donut[0]/sum*100),p2=Math.round(donut[1]/sum*100);
-  return `<style>${reportViewStyles()}</style><div class="kd-dashboard"><header class="kd-header"><div><span>${esc(REPORT_ORGANIZATION)}</span><h1>مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div><div class="kd-header-side"><b>${d.projects.length}</b></div>${reportBrandLogo()}</header>
+  return `${selectedKpiSectionCSS(selected,'dashboard')}<style>${reportViewStyles()}</style><div class="kd-dashboard"><header class="kd-header"><div><span>${esc(REPORT_ORGANIZATION)}</span><h1>مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div><div class="kd-header-side"><b>${d.projects.length}</b></div>${reportBrandLogo()}</header>
     <div class="kd-stats">${stat(d.projects.length,reportProjectWording(d.projects.length),'')}${stat(reportProjectMetrics(d).completed,'مشاريع منجزة','')}${stat(reportProjectMetrics(d).active,'جاري العمل عليها','')}${stat(completion==null?'—':completion+'%','إنجاز الأقسام',`${completed} من ${total} عمل`)}${stat(punctuality==null?'—':punctuality+'%','الالتزام بالموعد',`${onTime} من ${due} تسليم موثق`)}${stat(challenges.total,'تحديات الدائرة','جميع درجات التأثير')}${stat(decision,'قرارات مطلوبة','وفق بطاقة المشروع')}</div>
     <div class="kd-layout"><section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>01 / اتجاه الإنجاز</small><h2>التسليمات عبر الفترة</h2></div><div class="kd-legend"><span><i class="kd-dot kd-done"></i>فعلي</span><span><i class="kd-dot kd-plan"></i>مخطط</span></div></div>${kpiTrendChart(trend)}<p class="kd-hint">يقاس الفعلي بتاريخ التسليم، والمخطط بموعد القسم المسجل.</p></section>
     <section class="kd-panel"><div class="kd-panel-title"><div><small>02 / المشاريع</small><h2>حالة المشاريع</h2></div></div><div class="kd-donut-row"><div class="kd-donut" style="--kd-first:${p1}%;--kd-second:${p1+p2}%"><div><b>${d.projects.length}</b><small>مشروع</small></div></div><div class="kd-list">${statuses.map(([label,n],i)=>`<div><i class="kd-key kd-key-${i}"></i><span>${label}</span><b>${n}</b></div>`).join('')}</div></div></section>
@@ -4837,7 +4845,7 @@ function kpiDashboardHTML(){
     <p class="kd-footnote">المؤشرات مستندة إلى البيانات المسجلة خلال الفترة المحددة.</p></div>`;
 }
 
-function leadershipKpiHTML(){return kpiDashboardHTML();}
+function leadershipKpiHTML(selected){return kpiDashboardHTML(selected);}
 function exportEngineerKpiExcel(){
   if(!window.XLSX){alert('تعذّر تحميل أداة Excel، حاول لاحقاً.');return;}
   const X=window.XLSX,engs=engineerKpiList();
@@ -4878,12 +4886,13 @@ function openKpiModal(){
   if(document.getElementById('kpiOverlay')) return;
   kpiModalOpen=true;
   const overlay=$(`<div class="overlay" id="kpiOverlay"></div>`);
+  const chosenKpis=new Set(KPI_SECTION_OPTIONS.map(x=>x[0]));
   const modal=$(`<div class="modal" style="max-width:1100px"><div class="modal-head" style="flex-wrap:wrap"><h2>لوحة مؤشرات الأداء</h2>
     <div style="display:flex;gap:8px;align-items:center">
       <button class="btn btn-ghost" id="kpiSlides" style="padding:7px 12px;font-size:13px">${I.chart} عرض المؤشرات</button>
       <button class="btn btn-add" id="kpiCombined" style="padding:7px 12px;font-size:13px">${I.report} المؤشرات + التقرير PDF</button>
        <button class="btn btn-ghost" id="kpiPdf" style="padding:7px 12px;font-size:13px">${I.report} تصدير PDF</button>
-      <button class="btn btn-ghost" id="kpiWord" style="padding:7px 12px;font-size:13px">${I.report} Word</button> <button class="btn btn-ghost" id="kpiXls" style="padding:7px 12px;font-size:13px">${I.upload} Excel</button>
+      <button class="btn btn-ghost" id="kpiPptx" style="padding:7px 12px;font-size:13px">PowerPoint</button> <button class="btn btn-ghost" id="kpiWord" style="padding:7px 12px;font-size:13px">${I.report} Word</button> <button class="btn btn-ghost" id="kpiXls" style="padding:7px 12px;font-size:13px">${I.upload} Excel</button>
       <button class="icon-btn" id="x">${I.close}</button>
     </div></div>`);
   const body=document.createElement('div');body.className='modal-body';
@@ -4894,8 +4903,9 @@ function openKpiModal(){
     const rangeLabel=kpiRange(kpiPeriod,kpiYear).label;
     const isSelectedQuarter=/^q[1-4]$/.test(kpiPeriod);
     const yearOptions=[...new Set([kpiYear,...reportPeriodOptions('year').map(Number)])].sort((a,b)=>b-a).map(y=>`<option value="${y}" ${y===kpiYear?'selected':''}>${y}</option>`).join('');
-    let html=`<div class="pr-controls"><label>فترة القياس<select class="inp" id="kpiPeriodSel"><option value="all" ${kpiPeriod==='all'?'selected':''}>كل الفترات</option><option value="month" ${kpiPeriod==='month'?'selected':''}>الشهر الحالي</option><option value="selectedMonth" ${kpiPeriod==='selectedMonth'?'selected':''}>شهر محدد</option><option value="quarter" ${kpiPeriod==='quarter'?'selected':''}>الربع الحالي</option><option value="q1" ${kpiPeriod==='q1'?'selected':''}>الربع الأول</option><option value="q2" ${kpiPeriod==='q2'?'selected':''}>الربع الثاني</option><option value="q3" ${kpiPeriod==='q3'?'selected':''}>الربع الثالث</option><option value="q4" ${kpiPeriod==='q4'?'selected':''}>الربع الرابع</option><option value="half" ${kpiPeriod==='half'?'selected':''}>النصف الحالي</option><option value="year" ${kpiPeriod==='year'?'selected':''}>العام الحالي</option></select></label>${isSelectedQuarter?`<label>العام<select class="inp" id="kpiYearSel">${yearOptions}</select></label>`:''}${kpiPeriod==='selectedMonth'?`<label>الشهر<input class="inp" id="kpiMonthSel" type="month" value="${kpiMonth}"></label>`:''}<span style="color:var(--oasis-700);font-weight:700">${reportEsc(rangeLabel)}</span></div>${leadershipKpiHTML()}`;
+    let html=`<div class="pr-controls"><label>فترة القياس<select class="inp" id="kpiPeriodSel"><option value="all" ${kpiPeriod==='all'?'selected':''}>كل الفترات</option><option value="month" ${kpiPeriod==='month'?'selected':''}>الشهر الحالي</option><option value="selectedMonth" ${kpiPeriod==='selectedMonth'?'selected':''}>شهر محدد</option><option value="quarter" ${kpiPeriod==='quarter'?'selected':''}>الربع الحالي</option><option value="q1" ${kpiPeriod==='q1'?'selected':''}>الربع الأول</option><option value="q2" ${kpiPeriod==='q2'?'selected':''}>الربع الثاني</option><option value="q3" ${kpiPeriod==='q3'?'selected':''}>الربع الثالث</option><option value="q4" ${kpiPeriod==='q4'?'selected':''}>الربع الرابع</option><option value="half" ${kpiPeriod==='half'?'selected':''}>النصف الحالي</option><option value="year" ${kpiPeriod==='year'?'selected':''}>العام الحالي</option></select></label>${isSelectedQuarter?`<label>العام<select class="inp" id="kpiYearSel">${yearOptions}</select></label>`:''}${kpiPeriod==='selectedMonth'?`<label>الشهر<input class="inp" id="kpiMonthSel" type="month" value="${kpiMonth}"></label>`:''}<span style="color:var(--oasis-700);font-weight:700">${reportEsc(rangeLabel)}</span></div><section class="pr-custom-filter" style="border:1px solid var(--line);border-radius:12px;margin:10px 0 16px;padding:12px;background:#f6faf7"><strong>عناصر لوحة المؤشرات المراد عرضها وتصديرها</strong><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:9px">${KPI_SECTION_OPTIONS.map(([id,label])=>`<label style="display:flex;align-items:center;gap:5px;font-size:12px;min-width:145px"><input type="checkbox" data-kpi-item="${id}" ${chosenKpis.has(id)?'checked':''}> ${id} · ${label}</label>`).join('')}</div></section>${leadershipKpiHTML([...chosenKpis])}`;
     body.innerHTML=html;
+    body.querySelectorAll('[data-kpi-item]').forEach(input=>input.onchange=()=>{if(input.checked)chosenKpis.add(input.dataset.kpiItem);else chosenKpis.delete(input.dataset.kpiItem);fill();});
     const ps=body.querySelector('#kpiPeriodSel');
     if(ps) ps.onchange=()=>{ kpiPeriod=ps.value; fill(); };
     const ys=body.querySelector('#kpiYearSel');
@@ -4905,10 +4915,11 @@ function openKpiModal(){
   }
   fill(); overlay._refresh=fill;
   // تصدير PDF عبر الطباعة (المستخدم يحفظ كـ PDF من حوار الطباعة)
-  modal.querySelector('#kpiSlides').onclick=()=>openSlideDeck('لوحة مؤشرات الأداء',kpiSlides(),false,{word:exportKpiWord,excel:exportKpiExcel});
+  modal.querySelector('#kpiSlides').onclick=()=>openSlideDeck('لوحة مؤشرات الأداء',kpiSlides([...chosenKpis]),false,{word:()=>exportKpiWord([...chosenKpis]),excel:()=>exportKpiExcel([...chosenKpis])});
   modal.querySelector('#kpiCombined').onclick=()=>{const d=kpiScopeData();exportCombinedPdf(d.kind,d.key);};
-  modal.querySelector('#kpiPdf').onclick=()=>exportKpiPdf();
-  modal.querySelector('#kpiWord').onclick=()=>exportKpiWord(); modal.querySelector('#kpiXls').onclick=()=>exportKpiExcel();
+  modal.querySelector('#kpiPdf').onclick=()=>exportKpiPdf([...chosenKpis]);
+  modal.querySelector('#kpiPptx').onclick=()=>openSlideDeck('لوحة مؤشرات الأداء',kpiSlides([...chosenKpis]),false,{pptx:true});
+  modal.querySelector('#kpiWord').onclick=()=>exportKpiWord([...chosenKpis]); modal.querySelector('#kpiXls').onclick=()=>exportKpiExcel([...chosenKpis]);
   modal.querySelector('#x').onclick=()=>{kpiModalOpen=false;overlay.remove();};
   overlay.onclick=(e)=>{if(e.target===overlay){kpiModalOpen=false;overlay.remove();}};
   root.appendChild(overlay);
@@ -4916,17 +4927,17 @@ function openKpiModal(){
 function refreshKpiModal(){ const ov=document.getElementById('kpiOverlay'); if(ov&&ov._refresh) ov._refresh(); }
 
 /* تصدير لوحة المؤشرات إلى PDF عبر نافذة طباعة مخصّصة */
-function exportKpiPdf(){openSlideDeck('لوحة مؤشرات الأداء',kpiSlides(),true,{word:exportKpiWord,excel:exportKpiExcel});}
+function exportKpiPdf(selected){openSlideDeck('لوحة مؤشرات الأداء',kpiSlides(selected),true,{word:()=>exportKpiWord(selected),excel:()=>exportKpiExcel(selected)});}
 
-function exportKpiWord(){
-  const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>لوحة مؤشرات الأداء</title><style>${slideDeckStyles()}${kpiPosterStyles()}body{background:#fff;font-family:Arial,sans-serif}.kpi-poster-page{width:100%;margin:0;box-shadow:none}.kpost-indicators{display:table;width:100%;table-layout:fixed;border-spacing:5px}.kpost-indicator{display:table-cell;width:16%;vertical-align:top}.kpost-grid{display:table;width:100%;table-layout:fixed;border-spacing:8px}.kpost-panel{display:block;margin-bottom:9px;page-break-inside:avoid}.kpost-head{background:#16443a;color:#fff}.kpost-head h1{color:#fff}</style></head><body>${kpiPosterHTML()}</body></html>`;
+function exportKpiWord(selected){
+  const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>لوحة مؤشرات الأداء</title><style>${slideDeckStyles()}${kpiPosterStyles()}body{background:#fff;font-family:Arial,sans-serif}.kpi-poster-page{width:100%;margin:0;box-shadow:none}.kpost-indicators{display:table;width:100%;table-layout:fixed;border-spacing:5px}.kpost-indicator{display:table-cell;width:16%;vertical-align:top}.kpost-grid{display:table;width:100%;table-layout:fixed;border-spacing:8px}.kpost-panel{display:block;margin-bottom:9px;page-break-inside:avoid}.kpost-head{background:#16443a;color:#fff}.kpost-head h1{color:#fff}</style></head><body>${kpiPosterHTML(selected)}</body></html>`;
   const blob=new Blob(['\ufeff'+html],{type:'application/msword;charset=utf-8'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download=`لوحة_مؤشرات_الأداء_${kpiPeriod}.doc`;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 /* تصدير لوحة المؤشرات إلى Excel (بيانات جدولية منسّقة) */
-function exportKpiExcel(){
+function exportKpiExcel(selected){
   if(!window.XLSX){ alert('تعذّر تحميل أداة Excel، حاول لاحقاً.'); return; }
   const X=window.XLSX;
   const today=new Date();
@@ -5334,17 +5345,19 @@ function kpiStatusChart(statuses){
   }).join('');
   return `<div class="kpost-status"><div class="kpost-chart"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="توزيع حالة المشاريع"><circle cx="80" cy="80" r="54" fill="none" stroke="#e4ede6" stroke-width="22"/><g transform="rotate(-90 80 80)">${arcs}</g></svg><div class="kpost-chart-center"><b>${total}</b><small>مشروع</small></div></div><div class="kpost-status-legend">${statuses.map(([label,count],i)=>{const percent=total?Math.round(values[i]/total*100):0;return `<div class="kpost-status-item"><div><i style="background:${colors[i]||colors[2]}"></i><span>${reportEsc(label)}</span><strong>${count}</strong><small>${percent}%</small></div><em><span style="width:${percent}%;background:${colors[i]||colors[2]}"></span></em></div>`;}).join('')}</div></div>`;
 }
-function kpiPosterHTML(){
+function kpiPosterHTML(selected){
   const m=kpiVisualModel(),{d,departments,total,completed,due,onTime,statuses,priorities,missingDates,trend}=m,esc=reportEsc;
   const completion=total?Math.round(completed/total*100)+'%':'—',punctuality=due?Math.round(onTime/due*100)+'%':'—';
   const decision=d.projects.filter(p=>p.decisionRequired).length;
   const admin=d.administrative,challenges=d.challenges;
   const projectTotals=reportProjectMetrics(d);
+  const activeSections=new Set((selected||KPI_SECTION_OPTIONS.map(x=>x[0])).map(String));
   const indicators=[[projectTotals.total,reportProjectWording(projectTotals.total),''],[projectTotals.completed,'مشاريع منجزة',''],[projectTotals.active,'جاري العمل عليها',projectTotals.stopped?projectTotals.stopped+' متوقفة أو ملغاة':''],[completion,'إنجاز الأقسام',`${completed} من ${total} عمل`],[punctuality,'الالتزام',`${onTime} من ${due} تسليم`],[challenges.total,'تحديات الدائرة',`مرتفع ${challenges.byImpact['مرتفع']} · متوسط ${challenges.byImpact['متوسط']} · منخفض ${challenges.byImpact['منخفض']}`]];
   const types=[...d.byType].sort((a,b)=>b[1]-a[1]),shown=types.slice(0,5),remaining=types.slice(5).reduce((n,[,v])=>n+v,0);
   const totalProjects=Math.max(1,d.projects.length);
-  return `<section class="lead-slide kpi-poster-page"><div class="kpost"><header class="kpost-head"><div><small>${esc(REPORT_ORGANIZATION)}</small><h1>لوحة مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div>${reportBrandLogo()}</header>
-    <div class="kpost-indicators">${indicators.map(([value,label,sub],i)=>`<div class="kpost-indicator"><span>0${i+1}</span><b>${value}</b><strong>${label}</strong><small>${sub}</small></div>`).join('')}</div>
+  const headlineItems=indicators.filter((_,i)=>activeSections.has(['2','2','2','3','3','7'][i]));
+  return `${selectedKpiSectionCSS(selected,'poster')}<section class="lead-slide kpi-poster-page"><div class="kpost"><header class="kpost-head"><div><small>${esc(REPORT_ORGANIZATION)}</small><h1>لوحة مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div>${reportBrandLogo()}</header>
+    <div class="kpost-indicators">${headlineItems.map(([value,label,sub],i)=>`<div class="kpost-indicator"><span>0${i+1}</span><b>${value}</b><strong>${label}</strong><small>${sub}</small></div>`).join('')}</div>
     <div class="kpost-grid"><article class="kpost-panel kpost-trend"><div class="kpost-title"><span>01 / حركة الإنجاز</span><h2>المخطط والفعلي عبر الفترة</h2><div class="kd-legend"><span><i class="kd-dot kd-done"></i>فعلي</span><span><i class="kd-dot kd-plan"></i>مخطط</span></div></div>${kpiTrendChart(trend)}</article>
     <article class="kpost-panel"><div class="kpost-title"><span>02 / وضع المشاريع</span><h2>حالة المشاريع</h2></div>${kpiStatusChart(statuses)}</article>
     <article class="kpost-panel"><div class="kpost-title"><span>03 / أداء الأقسام</span><h2>الإنجاز والالتزام</h2></div>${departments.map(x=>`<div class="kpost-dept"><div><b>${esc(x.label)}</b><span>${x.k.done}/${x.k.total} · إنجاز ${x.k.completion}% · التزام ${x.k.punctuality==null?'—':x.k.punctuality+'%'}</span></div><i><em style="width:${x.k.completion}%"></em></i><small>جارٍ ${x.k.wip} · انتظار ${x.k.waiting} · التقييم ${x.k.avgRating||'—'}</small></div>`).join('')}</article>
@@ -5354,7 +5367,7 @@ function kpiPosterHTML(){
     <article class="kpost-panel"><div class="kpost-title"><span>07 / تحديات الدائرة</span><h2>التصنيفات ودرجات التأثير</h2></div>${challenges.byCategory.map(group=>`<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #dce6dc;padding:7px 0;font-size:11px"><b>${esc(group.label)} (${group.items.length})</b><span>مرتفع ${group.high} · متوسط ${group.medium} · منخفض ${group.low}</span></div>`).join('')||'<p class="rp-empty">لا توجد تحديات مسجلة.</p>'}${challenges.items.map(ch=>`<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #dce6dc;padding:7px 0;font-size:11px"><b>${esc(ch.title||'تحدٍ بلا عنوان')}</b><span>${esc(CHALLENGE_CATEGORY_AR[ch.category]||'أخرى')} · ${esc(CHALLENGE_NATURE_AR[ch.nature]||'—')} · ${esc(ch.impact||'—')}</span></div>`).join('')}</article>
     <footer class="kpost-foot"><span></span><span>تاريخ الاستخراج: ${esc(reportToday())}</span></footer></div></section>`;
 }
-function kpiSlides(){return [kpiPosterHTML()];}
+function kpiSlides(selected){return [kpiPosterHTML(selected)];}
 
 function kpiPosterStyles(){return `.kpi-poster-page{width:min(98vw,1430px);min-height:0;height:auto;padding:18px;margin:12px auto;overflow:hidden;background-color:#f7faf7;background-image:url("assets/muscat-building-faint.svg");background-position:center top;background-size:100% auto;background-repeat:no-repeat}.kpi-poster-page:before{display:none}.kpost{direction:rtl;font-family:'Tajawal',Arial,sans-serif;color:#153e32}.kpost *{box-sizing:border-box}.kpost-head{background-color:#123e34;background-image:linear-gradient(125deg,rgba(18,62,52,.91),rgba(40,106,83,.89)),url("assets/muscat-building-watermark.svg");background-position:center 42%;background-size:cover;color:#fff;border-radius:15px;padding:14px 21px;display:flex;justify-content:space-between;align-items:center;border-bottom:5px solid #c8a85a}.kpost-head small{color:#e8cf83;font-size:11px}.kpost-head h1{font-size:25px;color:#fff;margin:3px 0;border:0}.kpost-head p{font-size:12px;color:#e1f0e5;margin:0}.kpost-seal{border:1px solid #ffffff75;border-radius:13px;padding:9px 16px;font-size:18px;font-weight:800;letter-spacing:.05em}.kpost-seal span{display:block;font-size:10px;color:#e8cf83;text-align:center}.kpost-indicators{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:12px 0}.kpost-indicator{position:relative;min-width:0;border:1px solid #d6e3d8;background:linear-gradient(155deg,#fff 0%,#f6faf7 72%,#e8f0e9 100%);border-radius:13px;padding:13px 13px 10px;box-shadow:0 7px 0 #c8d8c9,0 12px 16px #163c2c1c,inset 0 2px 0 #fff;transform:translateY(-2px)}.kpost-indicator:after{content:'';position:absolute;right:8px;left:8px;bottom:2px;height:3px;background:linear-gradient(90deg,#c7a558,#1f765a);border-radius:3px;opacity:.7}.kpost-indicator>span{position:absolute;left:11px;top:8px;font-size:10px;font-weight:800;color:#b39446}.kpost-indicator b,.kpost-indicator strong,.kpost-indicator small{display:block}.kpost-indicator b{font-size:26px;color:#1b624c;line-height:1.2}.kpost-indicator strong{font-size:11px;margin-top:2px}.kpost-indicator small{font-size:9px;color:#697f70}.kpost-grid{display:grid;grid-template-columns:1.18fr .82fr;gap:10px}.kpost-panel{border:1px solid #d9e5dc;border-radius:13px;padding:12px 14px;background:linear-gradient(155deg,#fff,#fcfdfb);min-width:0;box-shadow:0 5px 0 #d4e0d5,0 10px 16px #183b2b0e,inset 0 1px 0 #fff}.kpost-title{display:flex;align-items:baseline;gap:9px;border-bottom:2px solid #c8a85a;padding-bottom:5px;margin-bottom:8px}.kpost-title>span{font-size:10px;color:#a17d33;font-weight:800;white-space:nowrap}.kpost-title h2{font-size:14px;margin:0;color:#174c3a;border:0}.kpost-title .kd-legend{margin-inline-start:auto}.kpost .kd-trend-svg{height:177px}.kpost-status{display:grid;grid-template-columns:158px minmax(0,1fr);align-items:center;gap:14px;min-height:177px}.kpost-chart{width:154px;height:154px;position:relative}.kpost-chart svg{display:block;width:100%;height:100%}.kpost-chart-center{position:absolute;inset:28px;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#fff;border-radius:50%}.kpost-chart-center b{font-size:27px;line-height:1.2;color:#1a5d48}.kpost-chart-center small{font-size:10px;color:#718577}.kpost-status-legend{display:grid;gap:9px;min-width:0}.kpost-status-item{min-width:0}.kpost-status-item>div{display:grid;grid-template-columns:12px minmax(0,1fr) auto 34px;align-items:center;gap:6px;font-size:11px}.kpost-status-item i{display:block;width:11px;height:11px;border-radius:4px}.kpost-status-item strong{font-size:16px;color:#174b3d}.kpost-status-item small{font-size:10px;color:#718577;text-align:left}.kpost-status-item em{display:block;height:6px;margin-top:4px;background:#edf2ed;border-radius:8px;overflow:hidden}.kpost-status-item em span{display:block;height:100%;border-radius:8px}.kpost-dept{margin:8px 0}.kpost-dept>div{display:flex;justify-content:space-between;gap:10px;font-size:11px}.kpost-dept>div span{color:#657c6d}.kpost-dept>i,.kpost-type>i{display:block;height:8px;background:#e5eee6;border-radius:10px;overflow:hidden;margin:4px 0}.kpost-dept em,.kpost-type em{display:block;height:100%;background:linear-gradient(90deg,#c4a457,#217456);border-radius:10px}.kpost-dept small{font-size:9px;color:#657c6d}.kpost-type{display:grid;grid-template-columns:38% 1fr 22px;align-items:center;gap:8px;font-size:10px;margin:9px 0}.kpost-type>i{width:100%}.kpost-type b{color:#1c624b}.kpost-priority-count{background:#eef5ee;border-radius:7px;padding:6px 9px;color:#5b705f;font-size:10px}.kpost-priority-count b{font-size:14px;color:#1e634b}.kpost-priorities{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:7px}.kpost-priorities>div{border-inline-start:3px solid #c4a457;background:#f9faf7;border-radius:5px;padding:5px 7px;min-width:0}.kpost-priorities b,.kpost-priorities span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}.kpost-priorities span{color:#677a6a}.kpost-panel>small{font-size:9px;color:#617765}.kpost-activities{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.kpost-activities>div{text-align:center;background:#f0f6f1;border-radius:8px;padding:9px 4px}.kpost-activities b,.kpost-activities span{display:block}.kpost-activities b{font-size:22px;color:#1c654c}.kpost-activities span{font-size:9px}.kpost-panel>p{font-size:9px;color:#748577;line-height:1.5;margin:8px 0 0}.kpost-admin-list{display:grid;gap:3px;margin-top:6px}.kpost-admin-list>div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #e9efe9;font-size:9px}.kpost-admin-list b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kpost-admin-list span{white-space:nowrap;color:#617765}.kpost-foot{display:flex;justify-content:space-between;gap:10px;font-size:9px;color:#6e8375;border-top:1px solid #dbe7de;margin-top:11px;padding:6px 3px 0}@media(max-width:850px){.kpi-poster-page{overflow:auto}.kpost{min-width:1050px}}@page{size:A3 landscape;margin:8mm}@media print{.kpi-poster-page{width:100%;height:281mm;min-height:0;max-height:281mm;margin:0;padding:0;overflow:hidden;break-after:auto;page-break-after:auto;box-shadow:none}.kpost{min-width:0}.kpost-head,.kpost-indicator,.kpost-panel,.kpost-chart{-webkit-print-color-adjust:exact;print-color-adjust:exact}.kpost-indicator{box-shadow:0 4px 0 #c8d8c9,0 6px 8px #163c2c20}.kpost-panel{box-shadow:0 3px 0 #d4e0d5}.kpost-grid{gap:7px}.kpost .kd-trend-svg,.kpost-status{height:145px}.kpost-indicators{margin:9px 0}.kpost-indicator{padding:10px}.kpost-panel{padding:9px 11px}}`;}
 function openSlideDeck(title,slides,downloadNow=false,exports={}){

@@ -4886,6 +4886,19 @@ function selectedKpiSectionCSS(selected,scope){
   }
   return selectors.length?'<style>'+selectors.join(',')+'{display:none!important}</style>':'';
 }
+
+function reportSequentialNumber(i){return String(i).padStart(2,'0');}
+function renumberSelectedKpiHTML(html,selected,scope){
+ const active=new Set((selected||KPI_SECTION_OPTIONS.map(x=>x[0])).map(String));
+ const panelMap=scope==='poster'?['1','2','3','4','5','6','7']:['1','2','3','4','5','6','6','7'];
+ let next=0;const numbers=panelMap.map(id=>active.has(id)?reportSequentialNumber(++next):'');
+ return scope==='poster'
+ ?html.replace(/(<div class="kpost-title"><span>)(\d{2})(\s*\/)/g,(all,a,num,b)=>a+(numbers[Number(num)-1]||num)+b)
+ :html.replace(/(<small>)(\d{2})(\s*\/)/g,(all,a,num,b)=>Number(num)<=numbers.length?a+(numbers[Number(num)-1]||num)+b:all);
+}
+function renumberReportHTML(html){
+ let n=0;return html.replace(/(<div class="pr-title"><span>)([^<]*)(<\/span>)/g,(_,a,old,b)=>a+reportSequentialNumber(++n)+b);
+}
 function kpiDashboardHTML(selected){
   const m=kpiVisualModel(),{d,departments,total,completed,due,onTime,statuses,priorities,missingDates,trend}=m,esc=reportEsc;
   const completion=total?Math.round(completed/total*100):null,punctuality=due?Math.round(onTime/due*100):null;
@@ -4893,7 +4906,7 @@ function kpiDashboardHTML(selected){
   const admin=d.administrative,challenges=d.challenges;
   const stat=(value,label,sub)=>`<div class="kd-stat"><b>${value}</b><strong>${label}</strong><small>${sub}</small></div>`;
   const donut=statuses.map(([label,n])=>n),sum=Math.max(1,d.projects.length),p1=Math.round(donut[0]/sum*100),p2=Math.round(donut[1]/sum*100);
-  return `${selectedKpiSectionCSS(selected,'dashboard')}<style>${reportViewStyles()}</style><div class="kd-dashboard"><header class="kd-header"><div><span>${esc(REPORT_ORGANIZATION)}</span><h1>مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div><div class="kd-header-side"><b>${d.projects.length}</b></div>${reportBrandLogo()}</header>
+  const markup=`${selectedKpiSectionCSS(selected,'dashboard')}<style>${reportViewStyles()}</style><div class="kd-dashboard"><header class="kd-header"><div><span>${esc(REPORT_ORGANIZATION)}</span><h1>مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div><div class="kd-header-side"><b>${d.projects.length}</b></div>${reportBrandLogo()}</header>
     <div class="kd-stats">${stat(d.projects.length,reportProjectWording(d.projects.length),'')}${stat(reportProjectMetrics(d).completed,'مشاريع منجزة','')}${stat(reportProjectMetrics(d).active,'جاري العمل عليها','')}${stat(completion==null?'—':completion+'%','إنجاز الأقسام',`${completed} من ${total} عمل`)}${stat(punctuality==null?'—':punctuality+'%','الالتزام بالموعد',`${onTime} من ${due} تسليم موثق`)}${stat(challenges.total,'تحديات الدائرة','جميع درجات التأثير')}${stat(decision,'قرارات مطلوبة','وفق بطاقة المشروع')}</div>
     <div class="kd-layout"><section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>01 / اتجاه الإنجاز</small><h2>التسليمات عبر الفترة</h2></div><div class="kd-legend"><span><i class="kd-dot kd-done"></i>فعلي</span><span><i class="kd-dot kd-plan"></i>مخطط</span></div></div>${kpiTrendChart(trend)}<p class="kd-hint">يقاس الفعلي بتاريخ التسليم، والمخطط بموعد القسم المسجل.</p></section>
     <section class="kd-panel"><div class="kd-panel-title"><div><small>02 / المشاريع</small><h2>حالة المشاريع</h2></div></div><div class="kd-donut-row"><div class="kd-donut" style="--kd-first:${p1}%;--kd-second:${p1+p2}%"><div><b>${d.projects.length}</b><small>مشروع</small></div></div><div class="kd-list">${statuses.map(([label,n],i)=>`<div><i class="kd-key kd-key-${i}"></i><span>${label}</span><b>${n}</b></div>`).join('')}</div></div></section>
@@ -4904,8 +4917,8 @@ function kpiDashboardHTML(selected){
     <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>07 / التنسيق والمتابعة</small><h2>الأعمال الإدارية</h2></div><b class="kd-count">${admin.total} عمل</b></div><div class="kd-admin-stats"><div class="kd-mini"><b>${admin.done}</b><span>مكتمل</span></div><div class="kd-mini"><b>${admin.wip}</b><span>قيد التنفيذ</span></div><div class="kd-mini"><b>${admin.logs}</b><span>أعمال موثقة</span></div><div class="kd-mini"><b>${admin.tasks}</b><span>مهام يومية مسجلة</span></div></div><div class="kd-priority-list">${admin.items.slice(0,5).map(w=>`<div><b>${esc(w.title)}</b><span>${esc(w.date)} · ${w.status==='done'?'مكتمل':'قيد التنفيذ'}</span></div>`).join('')||'<p class="rp-empty">لا توجد أعمال إدارية في الفترة المختارة.</p>'}</div></section>
     <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>08 / تحديات الدائرة</small><h2>التصنيف ودرجة التأثير</h2></div><b class="kd-count">${challenges.total} تحدٍ · مرتفع ${challenges.byImpact['مرتفع']} · متوسط ${challenges.byImpact['متوسط']} · منخفض ${challenges.byImpact['منخفض']}</b></div><div class="kd-priority-list">${challenges.byCategory.map(group=>`<div><b>${esc(group.label)} · ${group.items.length}</b><span>مرتفع ${group.high} · متوسط ${group.medium} · منخفض ${group.low}</span></div>`).join('')||'<p class="rp-empty">لا توجد تحديات مسجلة.</p>'}${challenges.items.map(ch=>`<div><b>${esc(ch.title||'تحدٍ بلا عنوان')}</b><span>${esc(CHALLENGE_CATEGORY_AR[ch.category]||'أخرى')} · ${esc(CHALLENGE_NATURE_AR[ch.nature]||'—')} · ${esc(ch.impact||'—')}</span></div>`).join('')}</div></section></div>
     <p class="kd-footnote">المؤشرات مستندة إلى البيانات المسجلة خلال الفترة المحددة.</p></div>`;
+  return renumberSelectedKpiHTML(markup,selected,'dashboard');
 }
-
 function leadershipKpiHTML(selected){return kpiDashboardHTML(selected);}
 function exportEngineerKpiExcel(){
   if(!window.XLSX){alert('تعذّر تحميل أداة Excel، حاول لاحقاً.');return;}
@@ -5357,7 +5370,7 @@ function reportAdministrativeSection(d,entries=d.administrative.items,page=0,pag
 function buildReportHTML(selType,periodKind,periodKey,description='all',options=null){
   if(description==='completed'){
     const d=completedReportData(periodKind,periodKey,options);
-    return `<div class="period-report">${completedReportSummary(d,options)}${completedReportSections(d,options)}<footer class="pr-foot">تاريخ استخراج التقرير: ${reportEsc(reportToday())} · الإنجازات المؤرخة فقط.</footer></div>`;
+    return renumberReportHTML(`<div class="period-report">${completedReportSummary(d,options)}${completedReportSections(d,options)}<footer class="pr-foot">تاريخ استخراج التقرير: ${reportEsc(reportToday())} · الإنجازات المؤرخة فقط.</footer></div>`);
   }
   const d=reportScopedData(periodKind,periodKey,options),esc=reportEsc;
   let out=`<div class="period-report">${reportExecutiveSummary(d,selType,options)}`;
@@ -5366,7 +5379,7 @@ function buildReportHTML(selType,periodKind,periodKey,description='all',options=
   if(reportSectionAllowed(selType,'visits',options))out+=reportActivitySection(d.visits,'visits',selType==='all'?'03':'01');
   if(reportSectionAllowed(selType,'challenges',options))out+=reportChallengeSection(d);
   if(reportSectionAllowed(selType,'administrative',options))out+=reportAdministrativeSection(d);
-  return out+`<footer class="pr-foot">تاريخ استخراج التقرير: ${esc(reportToday())} · ${selType==='challenges'?'تحديات الدائرة العامة':'تفاصيل الفترة المختارة من السجلات المدخلة.'}</footer></div>`;
+  return renumberReportHTML(out+`<footer class="pr-foot">تاريخ استخراج التقرير: ${esc(reportToday())} · ${selType==='challenges'?'تحديات الدائرة العامة':'تفاصيل الفترة المختارة من السجلات المدخلة.'}</footer></div>`);
 }
 
 /* أنماط مشتركة لمستندات التقارير */
@@ -5451,7 +5464,7 @@ function kpiPosterHTML(selected){
   const types=[...d.byType].sort((a,b)=>b[1]-a[1]),shown=types.slice(0,5),remaining=types.slice(5).reduce((n,[,v])=>n+v,0);
   const totalProjects=Math.max(1,d.projects.length);
   const headlineItems=indicators.filter((_,i)=>activeSections.has(['2','2','2','3','3','7'][i]));
-  return `${selectedKpiSectionCSS(selected,'poster')}<section class="lead-slide kpi-poster-page"><div class="kpost"><header class="kpost-head"><div><small>${esc(REPORT_ORGANIZATION)}</small><h1>لوحة مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div>${reportBrandLogo()}</header>
+  const markup=`${selectedKpiSectionCSS(selected,'poster')}<section class="lead-slide kpi-poster-page"><div class="kpost"><header class="kpost-head"><div><small>${esc(REPORT_ORGANIZATION)}</small><h1>لوحة مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div>${reportBrandLogo()}</header>
     <div class="kpost-indicators">${headlineItems.map(([value,label,sub],i)=>`<div class="kpost-indicator"><span>0${i+1}</span><b>${value}</b><strong>${label}</strong><small>${sub}</small></div>`).join('')}</div>
     <div class="kpost-grid"><article class="kpost-panel kpost-trend"><div class="kpost-title"><span>01 / حركة الإنجاز</span><h2>المخطط والفعلي عبر الفترة</h2><div class="kd-legend"><span><i class="kd-dot kd-done"></i>فعلي</span><span><i class="kd-dot kd-plan"></i>مخطط</span></div></div>${kpiTrendChart(trend)}</article>
     <article class="kpost-panel"><div class="kpost-title"><span>02 / وضع المشاريع</span><h2>حالة المشاريع</h2></div>${kpiStatusChart(statuses)}</article>
@@ -5461,6 +5474,7 @@ function kpiPosterHTML(selected){
     <article class="kpost-panel"><div class="kpost-title"><span>06 / التنسيق والمتابعة</span><h2>الأعمال الإدارية</h2></div><div class="kpost-activities"><div><b>${admin.total}</b><span>عمل ومهمة</span></div><div><b>${admin.done}</b><span>مكتمل</span></div><div><b>${admin.wip}</b><span>قيد التنفيذ</span></div></div><div class="kpost-admin-list">${admin.items.slice(0,4).map(w=>`<div><b>${esc(reportBriefText(w.title,38))}</b><span>${esc(w.date)} · ${w.status==='done'?'مكتمل':'قيد التنفيذ'}</span></div>`).join('')||'<p class="rp-empty">لا توجد أعمال إدارية لهذه الفترة.</p>'}</div><p>يشمل السجل الأعمال الموثقة والمهام اليومية المؤشرة بتاريخها. تفاصيلها في التقرير الشامل.</p></article></div>
     <article class="kpost-panel"><div class="kpost-title"><span>07 / تحديات الدائرة</span><h2>التصنيفات ودرجات التأثير</h2></div>${challenges.byCategory.map(group=>`<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #dce6dc;padding:7px 0;font-size:11px"><b>${esc(group.label)} (${group.items.length})</b><span>مرتفع ${group.high} · متوسط ${group.medium} · منخفض ${group.low}</span></div>`).join('')||'<p class="rp-empty">لا توجد تحديات مسجلة.</p>'}${challenges.items.map(ch=>`<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #dce6dc;padding:7px 0;font-size:11px"><b>${esc(ch.title||'تحدٍ بلا عنوان')}</b><span>${esc(CHALLENGE_CATEGORY_AR[ch.category]||'أخرى')} · ${esc(CHALLENGE_NATURE_AR[ch.nature]||'—')} · ${esc(ch.impact||'—')}</span></div>`).join('')}</article>
     <footer class="kpost-foot"><span></span><span>تاريخ الاستخراج: ${esc(reportToday())}</span></footer></div></section>`;
+  return renumberSelectedKpiHTML(markup,selected,'poster');
 }
 function kpiSlides(selected){return [kpiPosterHTML(selected)];}
 

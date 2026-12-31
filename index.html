@@ -4967,6 +4967,35 @@ function exportKpiWord(selected){
 function exportKpiExcel(selected){
   if(!window.XLSX){ alert('تعذّر تحميل أداة Excel، حاول لاحقاً.'); return; }
   const X=window.XLSX;
+
+  if(selected){
+    const chosen=new Set(selected.map(String)),m=kpiVisualModel(),d=m.d;
+    const rows=[[REPORT_ORGANIZATION],['لوحة مؤشرات الأداء · '+d.label],[d.from+' — '+d.to],[]];
+    const headingRows=[];
+    const section=(title,headers,items)=>{
+      headingRows.push(rows.length);rows.push([title],headers,...items,[]);
+    };
+    if(chosen.has('1'))section('01 / حركة الإنجاز',['الفترة','تسليم فعلي','موعد مخطط'],m.trend.map(t=>[t.label,t.done,t.planned]));
+    if(chosen.has('2'))section('02 / حالة المشاريع',['الحالة','عدد المشاريع'],m.statuses.map(([label,count])=>[label,count]));
+    if(chosen.has('3'))section('03 / أداء الأقسام',['القسم','الأعمال','المنجز','قيد العمل','نسبة الإنجاز','الالتزام'],m.departments.map(x=>[x.label,x.k.total,x.k.done,x.k.wip,x.k.completion,x.k.punctuality==null?'—':x.k.punctuality]));
+    if(chosen.has('4'))section('04 / توزيع أنواع المشاريع',['نوع المشروع','العدد'],[...d.byType]);
+    if(chosen.has('5'))section('05 / أولويات العمل',['المشروع','التحديات والأسباب'],m.priorities.map(p=>[p.name||'',projectPriorityReasons(p).join(' · ')]));
+    if(chosen.has('6'))section('06 / الأعمال الإدارية',['التاريخ','العمل','الحالة','النوع','المسؤول'],d.administrative.items.map(w=>[w.date,w.title,w.status==='done'?'مكتمل':'قيد التنفيذ',w.category||'',w.by||'']));
+    if(chosen.has('7'))section('07 / تحديات الدائرة',['عنوان التحدي','النوع','التصنيف','التأثير'],d.challenges.items.map(ch=>[ch.title||'',CHALLENGE_NATURE_AR[ch.nature]||'',CHALLENGE_CATEGORY_AR[ch.category]||'أخرى',ch.impact||'']));
+    const ws=X.utils.aoa_to_sheet(rows),wb=X.utils.book_new();
+    ws['!views']=[{RTL:true}];ws['!cols']=[{wch:47},{wch:38},{wch:24},{wch:24},{wch:24},{wch:20}];
+    ws['!rows']=rows.map((row,i)=>({hpt:i<3?30:headingRows.includes(i)?34:25}));
+    rows.forEach((row,r)=>row.forEach((_,c)=>{
+      const cell=ws[X.utils.encode_cell({r,c})];if(!cell)return;
+      const head=r<3,band=headingRows.includes(r);
+      cell.s={alignment:{horizontal:'right',vertical:'center',wrapText:true},font:{name:'Arial',bold:head||band,color:{rgb:head?'FFFFFF':band?'16443A':'244B3D'}},
+        fill:{fgColor:{rgb:head?'16443A':band?'EDE4D0':r%2?'F5F8F6':'FFFFFF'}}};
+    }));
+    X.utils.book_append_sheet(wb,ws,'مؤشرات الأداء');
+    X.writeFile(wb,'مؤشرات_الأداء_المخصصة_'+d.key+'.xlsx');
+    return;
+  }
+
   const today=new Date();
   const dStr=`${String(today.getDate()).padStart(2,'0')}/${String(today.getMonth()+1).padStart(2,'0')}/${today.getFullYear()}`;
   const OASIS='1F5D4C', SAND='F3EEE3';
@@ -5753,7 +5782,6 @@ function openReportsModal(){
     });
     body.querySelectorAll('[data-rep-kpi]').forEach(el=>el.onchange=()=>{
       if(el.checked)selectedKpis.add(el.dataset.repKpi);else selectedKpis.delete(el.dataset.repKpi);
-      fill();
     });
     body.querySelectorAll('[data-report-project]').forEach(card=>{
       const open=()=>{const p=state.projects.find(x=>String(x.id||'')===card.dataset.reportProject);if(p)openProjectOverview(p);};

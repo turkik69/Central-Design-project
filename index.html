@@ -5375,7 +5375,7 @@ function openSlideDeck(title,slides,downloadNow=false,exports={}){
   const hasPoster=slides.some(slide=>slide.includes('kpi-poster-page'));
   const win=window.open('','_blank');
   if(!win){alert('تعذّر فتح العرض. اسمح بالنوافذ المنبثقة لهذا الموقع ثم جرّب مجدداً.');return;}
-  win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><base href="${reportEsc(document.baseURI)}"><title>${reportEsc(title)}</title><style>${slideDeckStyles()}${hasPoster?kpiPosterStyles():''}</style></head><body><nav class="deck-toolbar"><button type="button" id="deckPrev">السابق</button><span id="deckCount"></span><button type="button" id="deckNext">التالي</button><button type="button" id="deckPdf">تنزيل PDF</button>${exports.word?'<button type="button" id="deckWord">تنزيل Word</button>':''}${exports.excel?'<button type="button" id="deckExcel">تنزيل Excel</button>':''}<button type="button" id="deckPrint" onclick="window.focus(); window.print()">طباعة (Ctrl+P)</button><button type="button" id="deckClose">إغلاق</button><span id="deckStatus" role="status" aria-live="polite"></span></nav><main id="deckExport">${slides.join('')}</main></body></html>`);
+  win.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><base href="${reportEsc(document.baseURI)}"><title>${reportEsc(title)}</title><style>${slideDeckStyles()}${hasPoster?kpiPosterStyles():''}</style></head><body><nav class="deck-toolbar"><button type="button" id="deckPrev">السابق</button><span id="deckCount"></span><button type="button" id="deckNext">التالي</button><button type="button" id="deckPdf">تنزيل PDF</button><button type="button" id="deckPptx">تنزيل PowerPoint</button>${exports.word?'<button type="button" id="deckWord">تنزيل Word</button>':''}${exports.excel?'<button type="button" id="deckExcel">تنزيل Excel</button>':''}<button type="button" id="deckPrint" onclick="window.focus(); window.print()">طباعة (Ctrl+P)</button><button type="button" id="deckClose">إغلاق</button><span id="deckStatus" role="status" aria-live="polite"></span></nav><main id="deckExport">${slides.join('')}</main></body></html>`);
   win.document.close();
   const pages=[...win.document.querySelectorAll('.lead-slide')];let index=0;
   const show=()=>{pages.forEach((p,i)=>p.style.display=i===index?'block':'none');win.document.getElementById('deckCount').textContent=posterMode?'صفحة واحدة':`${index+1} / ${pages.length}`;win.scrollTo(0,0);};
@@ -5470,7 +5470,46 @@ function openSlideDeck(title,slides,downloadNow=false,exports={}){
       if(!win.closed){restoreLogos();pages.forEach((page,i)=>{if(original[i]===null)page.removeAttribute('style');else page.setAttribute('style',original[i]);});pdfButton.disabled=false;}
     }
   };
-  show();win.focus();if(downloadNow)pdfButton.click();
+
+  /* إنشاء PowerPoint بصور عالية الدقة مطابقة لمعاينة الشرائح، مع الحفاظ على RTL والشعارات. */
+  const pptxButton=win.document.getElementById('deckPptx');
+  pptxButton.onclick=async()=>{
+    if(pptxButton.disabled)return;
+    pptxButton.disabled=true;status.textContent='جارٍ إعداد PowerPoint…';
+    const oldStyles=pages.map(p=>p.getAttribute('style'));
+    let restore=()=>{};
+    try{
+      await Promise.all([
+        loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>win.html2canvas),
+        loadScript('https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js',()=>win.PptxGenJS)
+      ]);
+      if(win.document.fonts?.ready)await win.document.fonts.ready;
+      restore=await flattenPdfLogos();
+      const pptx=new win.PptxGenJS();pptx.layout='LAYOUT_WIDE';pptx.author='دائرة التصميم المركزي';
+      pptx.title=title;pptx.subject=title;pptx.lang='ar-OM';
+      for(let i=0;i<pages.length;i++){
+        pages.forEach(p=>p.style.display='none');
+        const page=pages[i];page.style.display='block';
+        page.style.width=page.classList.contains('kpi-poster-page')?'1430px':'1120px';
+        page.style.minHeight='0';page.style.height='auto';page.style.maxHeight='none';
+        page.style.margin='0';page.style.overflow='visible';page.style.boxShadow='none';page.style.borderRadius='0';
+        status.textContent='جارٍ تجهيز الشريحة '+(i+1)+' من '+pages.length+'…';
+        const canvas=await win.html2canvas(page,{scale:2,useCORS:true,backgroundColor:'#fff',logging:false,windowWidth:Math.max(win.innerWidth,page.scrollWidth)});
+        const ratio=Math.min(13.333/canvas.width,7.5/canvas.height),w=canvas.width*ratio,h=canvas.height*ratio;
+        const slide=pptx.addSlide();slide.background={color:'FFFFFF'};
+        slide.addImage({data:canvas.toDataURL('image/png'),x:(13.333-w)/2,y:(7.5-h)/2,w,h});
+        canvas.width=0;canvas.height=0;
+      }
+      await pptx.writeFile({fileName:title.replace(/[\\/:*?"<>|]/g,'-')+'.pptx'});
+      status.textContent='اكتمل تنزيل PowerPoint.';
+    }catch(err){status.textContent='تعذّر تنزيل PowerPoint. تحقق من الاتصال وأعد المحاولة.';console.error('PPTX export:',err);}
+    finally{
+      restore();pages.forEach((p,i)=>{if(oldStyles[i]===null)p.removeAttribute('style');else p.setAttribute('style',oldStyles[i]);});
+      pptxButton.disabled=false;show();
+    }
+  };
+
+  show();win.focus();if(downloadNow)pdfButton.click();else if(exports.pptx)pptxButton.click();
 }
 /* ملف موحد: صفحة المؤشرات أولاً، ثم التقرير الشامل للفترة نفسها. */
 function combinedReportSlides(kind,key){

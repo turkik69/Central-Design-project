@@ -1730,11 +1730,40 @@ function completedReportSlides(kind,key){
   return pages.map(([title,html],i)=>slideFrame(title,html,i+1,pages.length));
 }
 
-function reportSlides(selType,periodKind,periodKey,description='all'){
-  if(description==='completed')return completedReportSlides(periodKind,periodKey);
-  const d=reportPeriodData(periodKind,periodKey),contents=[];
-  contents.push(['الملخص التنفيذي',reportExecutiveSummary(d,selType)]);
-  if(selType==='projects'||selType==='all'){
+
+const REPORT_SECTION_OPTIONS=[
+ ['projects','المشاريع والمقترحات والأفكار المبدئية'],
+ ['meetings','الاجتماعات'],
+ ['visits','الزيارات الميدانية'],
+ ['administrative','الأعمال الإدارية والتنسيق'],
+ ['challenges','تحديات الدائرة']
+];
+function reportProjectTypeName(p){return String(p.customType||p.type||'غير محدد').trim()||'غير محدد';}
+function reportSectionAllowed(type,key,options){
+  return (type==='all'||type===key)&&(!options?.sections||options.sections.includes(key));
+}
+function reportScopedData(kind,key,options){
+  const data=reportPeriodData(kind,key);
+  if(!options)return data;
+  const allowed=new Set(options.types||[]);
+  const projects=reportSectionAllowed('all','projects',options)?data.projects.filter(p=>allowed.has(reportProjectTypeName(p))):[];
+  const projectSet=new Set(projects);
+  const done=data.done.filter(x=>projectSet.has(x.p)),planned=data.planned.filter(x=>projectSet.has(x.p));
+  const byDept=DEPT_MAP.map(([key,label])=>({label,done:done.filter(x=>x.dept===key).length,planned:planned.filter(x=>x.dept===key).length}));
+  const byType=new Map();projects.forEach(p=>{const type=reportProjectTypeName(p);byType.set(type,(byType.get(type)||0)+1);});
+  const onTime=done.filter(x=>x.sec.endDate&&x.sec.actualDate<=x.sec.endDate).length;
+  const dated=done.filter(x=>x.sec.endDate).length;
+  const administrative=reportSectionAllowed('all','administrative',options)?data.administrative:{...data.administrative,items:[],total:0,done:0,wip:0,logs:0,tasks:0};
+  const challenges=reportSectionAllowed('all','challenges',options)?data.challenges:{...data.challenges,items:[],total:0,open:0,high:0,byCategory:[],byImpact:{'مرتفع':0,'متوسط':0,'منخفض':0}};
+  return {...data,projects,done,planned,byDept,byType,onTime,dated,administrative,challenges,
+    meetings:reportSectionAllowed('all','meetings',options)?data.meetings:[],
+    visits:reportSectionAllowed('all','visits',options)?data.visits:[]};
+}
+function reportSlides(selType,periodKind,periodKey,description='all',options=null){
+  if(description==='completed')return completedReportSlides(periodKind,periodKey,options);
+  const d=reportScopedData(periodKind,periodKey,options),contents=[];
+  contents.push(['الملخص التنفيذي',reportExecutiveSummary(d,selType,options)]);
+  if(reportSectionAllowed(selType,'projects',options)){
     const pageSize=8;
     for(const group of reportProjectGroups(d)){
       const pages=Math.ceil(group.projects.length/pageSize);
@@ -1744,18 +1773,18 @@ function reportSlides(selType,periodKind,periodKey,description='all'){
       }
     }
   }
-  if(selType==='challenges'||selType==='all'){
+  if(reportSectionAllowed(selType,'challenges',options)){
     const entries=d.challenges.items,pageSize=2,pages=Math.max(1,Math.ceil(entries.length/pageSize));
     for(let page=0;page<pages;page++)contents.push(['تحديات قائمة',reportChallengeSection(d,entries.slice(page*pageSize,(page+1)*pageSize),page+1,pages)]);
   }
-  if(selType==='administrative'||selType==='all'){
+  if(reportSectionAllowed(selType,'administrative',options)){
     const entries=d.administrative.items,pageSize=2,pages=Math.max(1,Math.ceil(entries.length/pageSize));
     for(let page=0;page<pages;page++){
       contents.push(['الأعمال الإدارية',reportAdministrativeSection(d,entries.slice(page*pageSize,(page+1)*pageSize),page+1,pages)]);
     }
   }
   for(const [kind,entries,label] of [['meetings',d.meetings,'الاجتماعات'],['visits',d.visits,'الزيارات الميدانية']]){
-    if(selType!==kind&&selType!=='all')continue;
+    if(!reportSectionAllowed(selType,kind,options))continue;
     for(let i=0;i<entries.length;i+=2)contents.push([label,`<div class="pr-activity-list">${entries.slice(i,i+2).map(item=>reportActivityCard(item,kind)).join('')}</div>`]);
   }
   return contents.map(([title,html,cover],i)=>slideFrame(title,html,i+1,contents.length,cover));
@@ -5201,8 +5230,8 @@ function reportProjectMetrics(d){
   const stopped=projects.filter(p=>!isEffectivelyDone(p)&&projectIsStopped(p)).length;
   return {period,total:projects.length,completed,active:projects.length-completed-stopped,stopped};
 }
-function reportExecutiveSummary(d,selType){
-  const esc=reportEsc,projects=selType==='projects'||selType==='all',meetings=selType==='meetings'||selType==='all',visits=selType==='visits'||selType==='all';
+function reportExecutiveSummary(d,selType,options){
+  const esc=reportEsc,projects=reportSectionAllowed(selType,'projects',options),meetings=reportSectionAllowed(selType,'meetings',options),visits=reportSectionAllowed(selType,'visits',options);
   const decisions=d.projects.filter(p=>p.decisionRequired),risks=d.projects.filter(p=>p.riskLevel==='مرتفع');
   const title=selType==='meetings'?'تقرير الاجتماعات':selType==='visits'?'تقرير الزيارات الميدانية':selType==='administrative'?'تقرير الأعمال الإدارية':selType==='challenges'?'تقرير تحديات الدائرة':selType==='all'?'التقرير الشامل':'تقرير المشاريع';
   const a=d.administrative,{period,total,completed,active,stopped}=reportProjectMetrics(d);
@@ -5259,18 +5288,18 @@ function reportAdministrativeSection(d,entries=d.administrative.items,page=0,pag
   const rows=entries.map(w=>`<tr><td data-label="التاريخ">${esc(dmy(w.date)||w.date)}</td><td data-label="العمل"><strong>${esc(w.title)}</strong></td><td data-label="النوع">${esc(w.source==='task'?'مهمة يومية':w.category)}</td><td data-label="الحالة"><span class="pr-matrix-state">${w.status==='done'?'مكتمل':'قيد التنفيذ'}</span></td><td data-label="المسؤول">${esc(w.by||'—')}</td><td data-label="التفاصيل">${esc([w.desc,w.notes].filter(Boolean).join(' · ')||'—')}</td></tr>`).join('');
   return `<section class="pr-section"><div class="pr-title"><span>إداري</span><h2>أعمال التنسيق والمهام الإدارية</h2></div><p class="pr-caption">خلال ${esc(d.label)}: ${a.total} عمل · ${a.done} مكتمل · ${a.wip} قيد التنفيذ. تشمل المهام اليومية المنجزة بتاريخها، والمهام غير المؤشرة لليوم الحالي فقط.${pages>1?' · صفحة '+page+' من '+pages:''}</p>${entries.length?`<div class="pr-matrix-wrap"><table class="pr-matrix pr-admin-matrix"><thead><tr><th>التاريخ</th><th>العمل</th><th>النوع</th><th>الحالة</th><th>المسؤول</th><th>التفاصيل</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="rp-empty">لا توجد أعمال إدارية مسجلة لهذه الفترة.</p>'}</section>`;
 }
-function buildReportHTML(selType,periodKind,periodKey,description='all'){
+function buildReportHTML(selType,periodKind,periodKey,description='all',options=null){
   if(description==='completed'){
-    const d=completedReportData(periodKind,periodKey);
+    const d=completedReportData(periodKind,periodKey,options);
     return `<div class="period-report">${completedReportSummary(d)}${completedReportSections(d)}<footer class="pr-foot">تاريخ استخراج التقرير: ${reportEsc(reportToday())} · الإنجازات المؤرخة فقط.</footer></div>`;
   }
-  const d=reportPeriodData(periodKind,periodKey),esc=reportEsc;
-  let out=`<div class="period-report">${reportExecutiveSummary(d,selType)}`;
-  if(selType==='projects'||selType==='all')out+=reportProjectPortfolio(d);
-  if(selType==='meetings'||selType==='all')out+=reportActivitySection(d.meetings,'meetings',selType==='all'?'02':'01');
-  if(selType==='visits'||selType==='all')out+=reportActivitySection(d.visits,'visits',selType==='all'?'03':'01');
-  if(selType==='challenges'||selType==='all')out+=reportChallengeSection(d);
-  if(selType==='administrative'||selType==='all')out+=reportAdministrativeSection(d);
+  const d=reportScopedData(periodKind,periodKey,options),esc=reportEsc;
+  let out=`<div class="period-report">${reportExecutiveSummary(d,selType,options)}`;
+  if(reportSectionAllowed(selType,'projects',options))out+=reportProjectPortfolio(d);
+  if(reportSectionAllowed(selType,'meetings',options))out+=reportActivitySection(d.meetings,'meetings',selType==='all'?'02':'01');
+  if(reportSectionAllowed(selType,'visits',options))out+=reportActivitySection(d.visits,'visits',selType==='all'?'03':'01');
+  if(reportSectionAllowed(selType,'challenges',options))out+=reportChallengeSection(d);
+  if(reportSectionAllowed(selType,'administrative',options))out+=reportAdministrativeSection(d);
   return out+`<footer class="pr-foot">تاريخ استخراج التقرير: ${esc(reportToday())} · ${selType==='challenges'?'تحديات الدائرة العامة':'تفاصيل الفترة المختارة من السجلات المدخلة.'}</footer></div>`;
 }
 

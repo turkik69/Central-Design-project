@@ -1722,10 +1722,12 @@ function completedReportSections(d,options=null){
     ${reportSectionAllowed('all','administrative',options)?`<section class="pr-section"><div class="pr-title"><span>02</span><h2>الأعمال الإدارية المكتملة · ${d.workCount}</h2></div>${d.workCount?reportAdministrativeSection(d,d.administrative.items):'<p class="rp-empty">لا توجد أعمال إدارية مكتملة ضمن الفترة.</p>'}</section>`:''}`;
 }
 /* أسماء فقط في مستطيل واحد لكل تصنيف، مع توزيعها على عمودين عند العرض. */
-function reportCompletedNames(group,columns=null,total=group.projects.length){
-  const projects=group.projects;
+function reportCompletedNameColumns(projects,columns=null){
   const lists=columns||[projects.filter((_,i)=>i%2===0),projects.filter((_,i)=>i%2===1)];
-  return `<div class="pr-group pr-group-active pr-completed-group"><div class="pr-group-head"><h3>${reportEsc(group.title)}</h3><span>${total} مكتمل</span></div><div class="pr-completed-columns" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:13px 17px">${lists.map(list=>`<div class="pr-completed-column" style="min-width:0;display:grid;align-content:start;gap:7px">${list.map(p=>`<div class="pr-completed-name" style="background:#f5f9f6;border:1px solid #dce8de;border-right:3px solid #2d795a;border-radius:7px;padding:7px 10px;font-size:14px;font-weight:700;line-height:1.55;color:#16443a;overflow-wrap:anywhere;break-inside:avoid" data-report-project="${reportEsc(p.id||'')}" role="button" tabindex="0">${reportEsc(p.name||'مشروع بلا اسم')}</div>`).join('')}</div>`).join('')}</div></div>`;
+  return `<div class="pr-completed-columns" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:13px 17px">${lists.map(list=>`<div class="pr-completed-column" style="min-width:0;display:grid;align-content:start;gap:7px">${list.map(p=>`<div class="pr-completed-name" style="background:#f5f9f6;border:1px solid #dce8de;border-right:3px solid #2d795a;border-radius:7px;padding:7px 10px;font-size:14px;font-weight:700;line-height:1.55;color:#16443a;overflow-wrap:anywhere;break-inside:avoid" data-report-project="${reportEsc(p.id||'')}" role="button" tabindex="0">${reportEsc(p.name||'مشروع بلا اسم')}</div>`).join('')}</div>`).join('')}</div>`;
+}
+function reportCompletedNames(group,columns=null,total=group.projects.length){
+  return `<div class="pr-group pr-group-active pr-completed-group"><div class="pr-group-head"><h3>${reportEsc(group.title)}</h3><span>${total} مكتمل</span></div>${reportCompletedNameColumns(group.projects,columns)}</div>`;
 }
 function reportCompletedNamePages(projects){
   const sorted=projects.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
@@ -1828,10 +1830,15 @@ function reportSlides(selType,periodKind,periodKey,description='all',options=nul
   if(reportSectionAllowed(selType,'projects',options)){
     const pageSize=5;
     for(const group of reportProjectGroups(d)){
-      const pages=Math.ceil(group.projects.length/pageSize);
+      const completed=group.projects.filter(isEffectivelyDone);
+      const active=group.projects.filter(p=>!isEffectivelyDone(p));
+      for(const columns of reportCompletedNamePages(completed)){
+        contents.push([`المشاريع · ${group.title}`,reportCompletedNames({...group,projects:columns.flat()},columns,completed.length)]);
+      }
+      const pages=Math.ceil(active.length/pageSize);
       for(let page=0;page<pages;page++){
-        const rows=group.projects.slice(page*pageSize,(page+1)*pageSize);
-        contents.push([`المشاريع · ${group.title}`,`<div class="pr-group pr-group-${group.tone}"><div class="pr-group-head"><h3>${reportEsc(group.title)}</h3><span>${group.projects.length} مشروع · صفحة ${page+1} من ${pages}</span></div>${reportProjectCards(rows,d)}</div>`]);
+        const rows=active.slice(page*pageSize,(page+1)*pageSize);
+        contents.push([`المشاريع · ${group.title}`,`<div class="pr-group pr-group-${group.tone}"><div class="pr-group-head"><h3>${reportEsc(group.title)} · قيد العمل</h3><span>${active.length} مشروع · صفحة ${page+1} من ${pages}</span></div>${reportProjectCards(rows,d)}</div>`]);
       }
     }
   }
@@ -5419,7 +5426,10 @@ function reportProjectMatrix(projects,d){
 }
 function reportProjectPortfolio(d){
   const esc=reportEsc,groups=reportProjectGroups(d);
-  return `<section class="pr-section"><div class="pr-title"><span>01</span><h2>قائمة المشاريع · ${d.projects.length}</h2></div><p class="pr-caption">تصنيف المشاريع حسب الحاجة للمتابعة والحالة العامة. تفتح تفاصيل المشاريع بالنقر على صف المشروع داخل المنصة.</p>${groups.map((g,i)=>`<div class="pr-group pr-group-${g.tone}"><div class="pr-group-head"><h3>${reportSequentialNumber(i+1)} / ${esc(g.title)}</h3><span>${g.projects.length} ${reportProjectWording(g.projects.length)}</span></div>${reportProjectCards(g.projects,d)}</div>`).join('')||'<p class="rp-empty">لا توجد مشاريع لهذه الفترة.</p>'}</section>`;
+  return `<section class="pr-section"><div class="pr-title"><span>01</span><h2>قائمة المشاريع · ${d.projects.length}</h2></div><p class="pr-caption">تظهر المشاريع المكتملة بأسمائها فقط داخل تصنيفها، وتظهر تفاصيل المشاريع قيد العمل. يمكن فتح المشروع بالنقر على اسمه.</p>${groups.map((g,i)=>{
+    const completed=g.projects.filter(isEffectivelyDone),active=g.projects.filter(p=>!isEffectivelyDone(p));
+    return `<div class="pr-group pr-group-${g.tone}"><div class="pr-group-head"><h3>${reportSequentialNumber(i+1)} / ${esc(g.title)}</h3><span>${g.projects.length} ${reportProjectWording(g.projects.length)}</span></div>${completed.length?`<h4 style="color:#16443a;margin:13px 17px 0">المكتملة · ${completed.length}</h4>${reportCompletedNameColumns(completed)}`:''}${active.length?`<h4 style="color:#16443a;margin:13px 17px 0">قيد العمل · ${active.length}</h4>${reportProjectCards(active,d)}`:''}</div>`;
+  }).join('')||'<p class="rp-empty">لا توجد مشاريع لهذه الفترة.</p>'}</section>`;
 }
 
 function reportChallengeSection(d,entries=d.challenges.items,page=0,pages=0){

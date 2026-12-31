@@ -7,11 +7,13 @@ const {chromium}=require('playwright');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const script=html.split('<script type="module">')[1].split('</script>')[0];
 const ast=parse(script,{ecmaVersion:'latest',sourceType:'module'});
-const names=['presentationRuntime','projectPresentationHTML','projectPosterHTML','canSelectDeptEngineers','mergeDeptEngineers','canEditDept','canEvaluate','deptCard','projectHasMe','projectAssignmentsHTML','reportEsc','sectionEngineerUsernames','saveProject'];
+const names=['presentationRuntime','projectPresentationHTML','projectPosterHTML','canSelectDeptEngineers','mergeDeptEngineers','canEditDept','canEvaluate','deptCard','projectHasMe','projectAssignmentsHTML','reportEsc','sectionEngineerUsernames','saveProject','normalizeProjectTypeValue','canonicalProjectType','projectTypeLabel'];
 const funcs=ast.body.filter(n=>n.type==='FunctionDeclaration'&&names.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n');
 const ctx={console,Date,LOGO_DARK:'',RATE_FIELDS:[],ratingAvg:()=>0,canViewEval:()=>false,dmy:x=>x,deliveryBadge:()=>'',HEAD_TITLES:{architectural:'رئيس القسم المعماري',structural:'رئيس القسم الإنشائي',services:'رئيس قسم تصميم الخدمات'},DEPT_AR:{architectural:'المعماري',structural:'الإنشائي',services:'الخدمات'},DEPT_MAP:[['architectural'],['structural'],['services']],state:{appUser:{username:'head',jobTitle:'رئيس القسم المعماري'},users:[{username:'other',name:'مهندس إنشائي',jobTitle:'مهندس إنشائي',dept:'structural',role:'engineer'}]}};
 ctx.assignableStaff=(dept)=>ctx.state.users.filter(u=>dept==='all'||u.dept===dept);
-vm.createContext(ctx);vm.runInContext(funcs,ctx);
+vm.createContext(ctx);
+vm.runInContext(script.slice(script.indexOf('const PROJECT_TYPES='),script.indexOf('/* القوائم الأساسية الثابتة */')).replace('const PROJECT_TYPES=','globalThis.PROJECT_TYPES='),ctx);
+vm.runInContext(funcs,ctx);
 async function main(){
   const original={engineers:[{username:'old',name:'السابق'}],engineer:'السابق',engineerUsername:'old',status:'مكتمل',startDate:'2026-10-01',endDate:'2026-10-02',actualDate:'2026-10-02',notes:'محفوظ',eval:{quality:5},endDateApproval:'pending',unknown:{keep:true}};
   const selection={engineers:[{username:'other',name:'مهندس إنشائي'}],engineer:'مهندس إنشائي',engineerUsername:'other'};
@@ -50,6 +52,18 @@ async function main(){
   await ctx.saveProject({structural:ctx.serialized},'project',{structural:original});
   assert.equal(persisted.structural.engineerUsername,'other');
   for(const field of ['status','actualDate','eval','endDateApproval','unknown'])assert.deepEqual(persisted.structural[field],original[field]);
+  // Seven approved project types with legacy migration.
+  assert.deepEqual([...ctx.PROJECT_TYPES],['حدائق ومتنزهات','مماشي','مباني ومرافق','أفكار ومقترحات','معارض','مبادرات','أخرى']);
+  assert.equal(ctx.canonicalProjectType({type:'حديقة'}),'حدائق ومتنزهات');
+  assert.equal(ctx.canonicalProjectType({type:'ممشى'}),'مماشي');
+  assert.equal(ctx.canonicalProjectType({type:'مبنى'}),'مباني ومرافق');
+  assert.equal(ctx.canonicalProjectType({type:'أخرى',customType:'مقترحات'}),'أفكار ومقترحات');
+  assert.equal(ctx.canonicalProjectType({type:'أخرى',customType:'أفكار'}),'أفكار ومقترحات');
+  assert.equal(ctx.canonicalProjectType({type:'معارض'}),'معارض');
+  assert.equal(ctx.canonicalProjectType({type:'أخرى',customType:'تصنيف خاص'}),'أخرى');
+  assert.equal(ctx.projectTypeLabel({type:'أخرى',customType:'تصنيف خاص'}),'أخرى — تصنيف خاص');
+  for(const marker of ["['gardens','حدائق ومتنزهات']","['walkways','مماشي']","['buildings','مباني ومرافق']","['ideasProposals','أفكار ومقترحات']","['exhibitions','معارض']","['initiatives','مبادرات']","['other','أخرى']",'exhibitions:'])assert(html.includes(marker),marker);
+  assert(!html.includes("['opinions','الآراء الفنية']"));
   // Periodic reports: detailed/summary choice wired to preview, slides and Excel.
   for(const marker of ['data-rep-display="detailed"','data-rep-display="summary"','displayMode:selDisplayMode','function reportDisplayMode(options)','reportProjectPortfolio(d,options)','rep-group-chip','REPORT_GROUP_ICONS','rep-choice-grid'])assert(html.includes(marker),marker);
   assert(html.includes("reportDisplayMode(options)==='detailed'"));

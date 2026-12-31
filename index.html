@@ -394,9 +394,37 @@ async function logActivity(kind){
   }catch(e){console.error("تسجيل النشاط:",e);}
 }
 
+/* تصنيفات أنواع المشاريع السبعة المعتمدة، مع ترحيل القيم القديمة عند العرض والعدّ دون تعديل البيانات المخزنة. */
+const PROJECT_TYPES=['حدائق ومتنزهات','مماشي','مباني ومرافق','أفكار ومقترحات','معارض','مبادرات','أخرى'];
+const LEGACY_PROJECT_TYPES={'حديقة':'حدائق ومتنزهات','حدائق':'حدائق ومتنزهات','منتزه':'حدائق ومتنزهات','متنزه':'حدائق ومتنزهات','ممشى':'مماشي','المماشي والمسارات':'مماشي','مبنى':'مباني ومرافق','المباني والمرافق':'مباني ومرافق','مقترح':'أفكار ومقترحات','المقترحات':'أفكار ومقترحات','مقترحات':'أفكار ومقترحات','فكرة':'أفكار ومقترحات','فكرة مبدئية':'أفكار ومقترحات','الأفكار المبدئية':'أفكار ومقترحات','أفكار':'أفكار ومقترحات','معرض':'معارض','مبادرة':'مبادرات','المبادرات':'مبادرات','مشاريع وتصنيفات أخرى':'أخرى'};
+function normalizeProjectTypeValue(value){
+  const v=String(value||'').trim().normalize('NFKC');
+  if(PROJECT_TYPES.includes(v))return v;
+  if(LEGACY_PROJECT_TYPES[v])return LEGACY_PROJECT_TYPES[v];
+  if(/معرض|معارض/.test(v))return 'معارض';
+  if(/مبادرة|مبادرات/.test(v))return 'مبادرات';
+  if(/فكرة|أفكار|مقترح|مقترحات/.test(v))return 'أفكار ومقترحات';
+  if(/حديقة|حدائق|منتزه|متنزه|تشجير/.test(v))return 'حدائق ومتنزهات';
+  if(/ممشى|مماشي|مشاة|مسار|مسارات|ممر|دراجات/.test(v))return 'مماشي';
+  if(/مبنى|مباني|مرفق|مرافق|واجهة|صالة|مركز/.test(v))return 'مباني ومرافق';
+  return 'أخرى';
+}
+function canonicalProjectType(project){
+  if(!project)return 'أخرى';
+  const special=[project.type,project.customType,project.overallStatus,project.name].filter(Boolean).join(' ').normalize('NFKC');
+  if(/معرض|معارض/.test(special))return 'معارض';
+  if(/مبادرة|مبادرات/.test(special))return 'مبادرات';
+  if(/فكرة مبدئية|أفكار مبدئية|فكره مبدئيه|الفكرة المبدئية|مقترح|مقترحات/.test(special))return 'أفكار ومقترحات';
+  const kind=project.type==='أخرى'&&project.customType?project.customType:(project.type||project.customType||'');
+  return normalizeProjectTypeValue(kind);
+}
+function projectTypeLabel(project){
+  const canonical=canonicalProjectType(project),custom=String(project?.customType||'').trim();
+  return canonical==='أخرى'&&custom&&normalizeProjectTypeValue(custom)==='أخرى'?`أخرى — ${custom}`:canonical;
+}
 /* القوائم الأساسية الثابتة */
 const BASE_OPTS = {
-  type:['حديقة','ممشى','مبنى','أخرى'],
+  type:PROJECT_TYPES,
   entity:['مسقط','مطرح','بوشر','السيب','العامرات','قريات',
     'المديرية العامة للشؤون الصحية','المديرية العامة للتخطيط والاستثمار',
     'المديرية العامة للمشاريع والتشجير','جهة أخرى…'],
@@ -410,6 +438,7 @@ const BASE_OPTS = {
 const OPT_LABELS = {type:'أنواع المشاريع',entity:'الجهات الطالبة',jobTitle:'المسميات الوظيفية',dept:'الأقسام الفنية'};
 /* دمج الأساسي مع المخصّص (بدون تكرار) */
 function opts(key){
+  if(key==='type')return [...PROJECT_TYPES];
   const extra=(state.customOpts[key]||[]).map(o=>o.value);
   return [...BASE_OPTS[key], ...extra.filter(v=>!BASE_OPTS[key].includes(v))];
 }
@@ -714,7 +743,7 @@ function applyFilter(){
     (p.name||'').toLowerCase().includes(s) ||
     (p.projectNo||'').toLowerCase().includes(s) ||
     (p.requestingEntity||'').toLowerCase().includes(s) ||
-    (p.type||'').toLowerCase().includes(s));
+    (p.type||'').toLowerCase().includes(s) || canonicalProjectType(p).toLowerCase().includes(s) || (p.customType||'').toLowerCase().includes(s));
 }
 
 /* ════════════ تسجيل الدخول ════════════ */
@@ -840,7 +869,7 @@ function downloadImportTemplate(mode){
   if(!window.XLSX){ alert('تعذّر تحميل أداة Excel.'); return; }
   const cols = mode==='full'?IMPORT_FULL_COLS:IMPORT_SIMPLE_COLS;
   const sample = mode==='full'
-    ? ['مثال: تطوير حديقة','2026-101','حديقة','بلدية مسقط','1200','—','2026-06-01','2026-08-01','1001','1015','1032']
+    ? ['مثال: تطوير حديقة','2026-101','حدائق ومتنزهات','بلدية مسقط','1200','—','2026-06-01','2026-08-01','1001','1015','1032']
     : ['مثال: تطوير حديقة','2026-101','بلدية مسقط','2026-06-01','2026-08-01'];
   const ws=window.XLSX.utils.aoa_to_sheet([cols, sample]);
   ws['!cols']=cols.map(()=>({wch:22})); ws['!views']=[{RTL:true}];setExcelPrintSetup(ws);
@@ -869,7 +898,7 @@ function importProjectsFromFile(file, mode){
         if(!name || name.startsWith('مثال:')) continue;
         let p;
         if(mode==='full'){
-          p={ name, projectNo:String(r[1]||'').trim(), type:String(r[2]||'').trim()||'أخرى', customType:'',
+          p={ name, projectNo:String(r[1]||'').trim(), type:normalizeProjectTypeValue(String(r[2]||'').trim()), customType:normalizeProjectTypeValue(String(r[2]||'').trim())==='أخرى'&&String(r[2]||'').trim()!=='أخرى'?String(r[2]||'').trim():'',
             requestingEntity:String(r[3]||'').trim()||'غير محدد', area:String(r[4]||'').trim(), cost:String(r[5]||'').trim(),
             startDate:fmtDateCell(r[6]), endDate:fmtDateCell(r[7]), overallStatus:'قيد التصميم',
             architectural:{...resolveEngineer(r[8],'architectural'),status:'قيد الانتظار',notes:'',startDate:fmtDateCell(r[6]),endDate:fmtDateCell(r[7]),actualDate:''},
@@ -1704,7 +1733,7 @@ function completedReportTable(items){
     <thead><tr><th>اسم المشروع أو المقترح</th><th>التصنيف</th><th>الحالة</th><th>آخر تاريخ تسليم فعلي مسجل</th><th>الأقسام المكتملة</th></tr></thead>
     <tbody>${items.map(p=>`<tr role="button" tabindex="0" data-report-project="${esc(p.id||'')}">
       <td><strong>${esc(p.name||'مشروع بلا اسم')}</strong><small>${esc(p.projectNo||'—')} · ${esc(p.requestingEntity||'—')}</small></td>
-      <td>${esc(p.customType||p.type||p.overallStatus||'—')}</td><td>مكتمل</td>
+      <td>${esc(projectTypeLabel(p))}</td><td>مكتمل</td>
       <td>${esc(p._reportCompletedDate)}</td>
       <td>${esc(DEPT_MAP.filter(([k])=>p[k]?.status==='مكتمل').map(([,name])=>name).join('، ')||'—')}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -1771,42 +1800,31 @@ const REPORT_SECTION_OPTIONS=[
 ];
 
 const REPORT_PROJECT_GROUPS=[
- ['gardens','الحدائق'],
- ['walkways','المماشي والمسارات'],
- ['buildings','المباني والمرافق'],
- ['proposals','المقترحات'],
- ['ideas','الأفكار المبدئية'],
- ['initiatives','المبادرات'],
- ['opinions','الآراء الفنية'],
- ['other','مشاريع وتصنيفات أخرى']
+ ['gardens','حدائق ومتنزهات'],
+ ['walkways','مماشي'],
+ ['buildings','مباني ومرافق'],
+ ['ideasProposals','أفكار ومقترحات'],
+ ['exhibitions','معارض'],
+ ['initiatives','مبادرات'],
+ ['other','أخرى']
 ];
 const REPORT_GROUP_ICONS={
  gardens:'<path d="M12 22V9"/><path d="M12 9C12 5 9 2 5 2c0 4 3 7 7 7Z"/><path d="M12 13c0-4 3-7 7-7 0 4-3 7-7 7Z"/>',
  walkways:'<path d="M5 22 9 2M19 22 15 2M12 18v-3M12 11V8M12 4V2"/>',
  buildings:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-3h4v3"/>',
- proposals:'<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z"/>',
- ideas:'<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3"/>',
+ ideasProposals:'<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z"/>',
+ exhibitions:'<rect x="3" y="4" width="18" height="14" rx="1"/><path d="M7 18v3M17 18v3M7 8h4v6H7zM14 8h3M14 12h3"/>',
  initiatives:'<path d="M5 22V3"/><path d="M5 4h13l-3 4 3 4H5"/>',
- opinions:'<path d="M12 3v18M5 7h14"/><path d="M5 7l-3 6a3.5 3.5 0 0 0 6 0L5 7ZM19 7l-3 6a3.5 3.5 0 0 0 6 0L19 7Z"/><path d="M8 21h8"/>',
  other:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'
 };
 function reportGroupIcon(key){return `<span class="pr-group-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${REPORT_GROUP_ICONS[key]||REPORT_GROUP_ICONS.other}</svg></span>`;}
 function reportProjectCategory(p){
- const raw=[p.type,p.customType,p.overallStatus,p.name].filter(Boolean).join(' ').normalize('NFKC');
- if(/مبادرة|مبادرات/.test(raw))return 'initiatives';
- if(/فكرة مبدئية|أفكار مبدئية|فكره مبدئيه|الفكرة المبدئية/.test(raw))return 'ideas';
- if(/مقترح|مقترحات/.test(raw))return 'proposals';
- if(/رأي فني|رأى فني|آراء فنية/.test(raw))return 'opinions';
- const kind=String(p.customType&&p.type==='أخرى'?p.customType:p.type||p.customType||'');
- if(/حديقة|حدائق|منتزه|متنزه|تشجير/.test(kind))return 'gardens';
- if(/ممشى|مشاة|مسار|ممر|دراجات/.test(kind))return 'walkways';
- if(/مبنى|مباني|مرفق|واجهة|صالة|مركز/.test(kind))return 'buildings';
- return 'other';
+ return {'حدائق ومتنزهات':'gardens','مماشي':'walkways','مباني ومرافق':'buildings','أفكار ومقترحات':'ideasProposals','معارض':'exhibitions','مبادرات':'initiatives','أخرى':'other'}[canonicalProjectType(p)]||'other';
 }
 function reportCategoryGroups(projects){
  return REPORT_PROJECT_GROUPS.map(([key,title])=>({key,title,icon:reportGroupIcon(key),projects:projects.filter(p=>reportProjectCategory(p)===key)})).filter(g=>g.projects.length);
 }
-function reportProjectTypeName(p){return String(p.customType||p.type||'غير محدد').trim()||'غير محدد';}
+function reportProjectTypeName(p){return canonicalProjectType(p);}
 function reportSectionAllowed(type,key,options){
   return (type==='all'||type===key)&&(!options?.sections||options.sections.includes(key));
 }
@@ -1893,7 +1911,7 @@ function renderCard(p){
   const card=$(`<div class="card">
     <div class="card-head">
       <div class="row1">
-        <span class="tag">${p.customType||p.type||'مشروع'}</span>
+        <span class="tag">${projectTypeLabel(p)}</span>
         <span class="pill" style="color:${sc};background:${sbg};border-color:${sc}33">${p.overallStatus||'قيد التصميم'}</span>
       </div>
       <h3>${p.name||''}</h3>
@@ -2284,7 +2302,7 @@ function projectPresentationHTML(p){
   <div class="toolbar"><div><b>قالب العرض المعماري · صفحات A3</b><br><small>اختر صورة أو PDF وقص المنطقة المطلوبة، ثم عدل المربعات ومسمياتها داخل الشريحة.</small></div><div class="actions"><button id="addPresentationSlide" type="button">＋ إضافة شريحة</button><button id="savePresentation" type="button">حفظ نسخة قابلة للتعديل</button><button id="printPresentation" type="button">طباعة / PDF</button></div></div>
   <section class="page"><div class="mast"><div class="brand"><img src="${LOGO_DARK}" alt="شعار بلدية مسقط"><div><b>دائرة التصميم المركزي</b><small>المديرية العامة للشؤون الفنية</small></div></div><span class="page-no">01 / 03 · المخطط العام</span></div>
   <div class="headline"><h1 contenteditable="true">${name}</h1><span class="subtitle">الفكرة التصميمية والمخطط العام</span></div>
-  <div class="facts">${field('رقم المشروع',p.projectNo)}${field('نوع المشروع',p.customType||p.type)}${field('الجهة الطالبة',p.requestingEntity)}${field('المساحة',p.area)}${field('المهندس المعماري',p.architectural?.engineer)}${field('المهندس الإنشائي',p.structural?.engineer)}${field('مهندس الخدمات',p.services?.engineer)}</div>
+  <div class="facts">${field('رقم المشروع',p.projectNo)}${field('نوع المشروع',projectTypeLabel(p))}${field('الجهة الطالبة',p.requestingEntity)}${field('المساحة',p.area)}${field('المهندس المعماري',p.architectural?.engineer)}${field('المهندس الإنشائي',p.structural?.engineer)}${field('مهندس الخدمات',p.services?.engineer)}</div>
   <div class="first-layout"><div class="plan-block"><div class="section-title">المخطط العام للمشروع</div>${slot('المخطط العام','ضع هنا مخطط الموقع أو اللوحة العامة')}</div><div class="side">${editable('الفكرة التصميمية','اكتب وصف الفكرة وعلاقتها بالموقع.')}${editable('مكونات المشروع','اكتب العناصر الأساسية والمساحات أو مراحل التصميم.')}${editable('وصف المشروع','اكتب موقع المشروع ونطاقه وأهدافه وأبرز ملامح التصميم.')}</div></div>
   <div class="page-footer"><span>بلدية مسقط - المديرية العامة للشؤون الفنية - دائرة التصميم المركزي</span><span contenteditable="true">${name} · لوحة ١ من ٣</span></div></section>
   <section class="page"><div class="mast"><div class="brand"><img src="${LOGO_DARK}" alt="شعار بلدية مسقط"><div><b>دائرة التصميم المركزي</b><small>المديرية العامة للشؤون الفنية</small></div></div><span class="page-no">02 / 03 · القطاعات والواجهات</span></div>
@@ -2351,8 +2369,8 @@ function projectPosterHTML(p){
   <div class="toolbar"><div><b>بوستر مشروع · صفحة واحدة</b><br><small>أضف الصور والمخططات والمناظير، واكتب الوصف أسفل كل صورة، ثم احفظ نسخة قابلة للتعديل أو اطبع PDF.</small></div><div class="actions"><button id="savePresentation" type="button">حفظ نسخة قابلة للتعديل</button><button id="printPresentation" type="button">طباعة / PDF</button></div></div>
   <div class="toolbar" style="position:relative"><label>المقاس <select id="posterSize"><option>A0</option><option selected>A1</option><option>A2</option><option>A3</option><option>A4</option><option value="custom">مخصص</option></select></label><label>الاتجاه <select id="posterDirection"><option value="portrait">عمودي</option><option value="landscape">أفقي</option></select></label><label>العرض (مم) <input id="posterWidth" type="number" min="100" max="2000" value="594" disabled></label><label>الارتفاع (مم) <input id="posterHeight" type="number" min="100" max="2000" value="841" disabled></label><small>يُحفظ التصميم كاملاً بنسبة أبعاده داخل الورقة المختارة.</small></div><style id="posterGeometry"></style><div class="poster-sheet">
   <main class="page poster-page"><header class="poster-head"><div class="brand"><img src="${logo}" alt="شعار بلدية مسقط"><div><b>دائرة التصميم المركزي</b><small>المديرية العامة للشؤون الفنية</small></div></div></header>
-  <section class="poster-title"><h1 contenteditable="true">${esc(p.name)}</h1><p contenteditable="true">${esc(p.customType||p.type||'مشروع تصميم')}</p></section>
-  <div class="poster-facts">${fact('رقم المشروع',p.projectNo)}${fact('الموقع / الجهة',p.requestingEntity)}${fact('المساحة',p.area)}${fact('نوع المشروع',p.customType||p.type)}</div>
+  <section class="poster-title"><h1 contenteditable="true">${esc(p.name)}</h1><p contenteditable="true">${esc(projectTypeLabel(p))}</p></section>
+  <div class="poster-facts">${fact('رقم المشروع',p.projectNo)}${fact('الموقع / الجهة',p.requestingEntity)}${fact('المساحة',p.area)}${fact('نوع المشروع',projectTypeLabel(p))}</div>
   <section class="poster-hero"><div class="section-title">الصورة الرئيسية للمشروع</div>${slot('الصورة الرئيسية')}<div class="poster-hero-caption" contenteditable="true">اكتب هنا وصف الصورة الرئيسية وأبرز عناصر المشروع</div></section>
   <section class="poster-description"><b>نبذة عن المشروع</b><div contenteditable="true">${esc(p.projectSummary||p.summary||p.description||'أضف هنا وصف المشروع وأهدافه وفكرته التصميمية والقيمة التي يقدمها للمجتمع والمشهد العمراني.')}</div></section>
   <section class="poster-gallery"><div class="drawing-heading"><div class="section-title">المخططات والمناظير والتفاصيل</div><button type="button" class="add-drawing" data-target="posterGrid">＋ إضافة صورة</button></div><div class="visual-grid" id="posterGrid">${['المخطط العام','منظور ثلاثي الأبعاد','منظور جانبي','تفاصيل التصميم'].map(drawing).join('')}</div></section>
@@ -2380,12 +2398,13 @@ function downloadProjectPresentation(p){
 /* ════════════ نافذة المشروع ════════════ */
 function openProjectModal(project, navCtx){
   const data = project ? JSON.parse(JSON.stringify(project)) : {
-    name:'',type:'حديقة',customType:'',requestingEntity:'مسقط',area:'',cost:'',
+    name:'',type:'حدائق ومتنزهات',customType:'',requestingEntity:'مسقط',area:'',cost:'',
     overallStatus:'قيد التصميم',startDate:'',endDate:'',
     architectural:{engineer:'',status:'قيد الانتظار',notes:''},
     structural:{engineer:'',status:'قيد الانتظار',notes:''},
     services:{engineer:'',status:'قيد الانتظار',notes:''}
   };
+  data.type=canonicalProjectType(data);
   const opt=(arr,sel)=>arr.map(o=>`<option ${o===sel?'selected':''}>${o}</option>`).join('');
 
   const overlay=$(`<div class="overlay" id="projectFormOverlay"></div>`);
@@ -4986,7 +5005,7 @@ function kpiDashboardHTML(selected){
     <div class="kd-layout"><section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>01 / اتجاه الإنجاز</small><h2>التسليمات عبر الفترة</h2></div><div class="kd-legend"><span><i class="kd-dot kd-done"></i>فعلي</span><span><i class="kd-dot kd-plan"></i>مخطط</span></div></div>${kpiTrendChart(trend)}<p class="kd-hint">يقاس الفعلي بتاريخ التسليم، والمخطط بموعد القسم المسجل.</p></section>
     <section class="kd-panel"><div class="kd-panel-title"><div><small>02 / المشاريع</small><h2>حالة المشاريع</h2></div></div><div class="kd-donut-row"><div class="kd-donut"><svg viewBox="0 0 132 132" width="132" height="132" aria-hidden="true"><circle cx="66" cy="66" r="54" fill="none" stroke="#d9e5dd" stroke-width="18"/><circle cx="66" cy="66" r="54" fill="none" stroke="#c4a457" stroke-width="18" stroke-dasharray="${(p2*3.393).toFixed(1)} 339.3" stroke-dashoffset="${(-p1*3.393).toFixed(1)}" transform="rotate(-90 66 66)"/><circle cx="66" cy="66" r="54" fill="none" stroke="#277858" stroke-width="18" stroke-dasharray="${(p1*3.393).toFixed(1)} 339.3" transform="rotate(-90 66 66)"/></svg><div><b>${d.projects.length}</b><small>مشروع</small></div></div><div class="kd-list">${statuses.map(([label,n],i)=>`<div><i class="kd-key kd-key-${i}"></i><span>${label}</span><b>${n}</b></div>`).join('')}</div></div></section>
     <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>03 / الأقسام</small><h2>الإنجاز والعبء</h2></div></div><div class="kd-departments">${departments.map(x=>`<div class="kd-department"><div class="kd-department-name"><b>${esc(x.label)}</b><span>${x.k.done} من ${x.k.total} عمل</span></div><div class="kd-progress"><i style="width:${x.k.completion}%"></i></div><div class="kd-department-meta"><span>إنجاز ${x.k.completion}%</span><span>جارٍ ${x.k.wip}</span><span>انتظار ${x.k.waiting}</span><span>التزام ${x.k.punctuality==null?'—':x.k.punctuality+'%'}</span></div></div>`).join('')}</div></section>
-    <section class="kd-panel"><div class="kd-panel-title"><div><small>04 / الأنواع</small><h2>توزيع المشاريع</h2></div></div>${[...d.byType].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([label,n])=>`<div class="kd-type"><div><span>${esc(label)}</span><b>${n}</b></div><i><em style="width:${d.projects.length?Math.round(n/d.projects.length*100):0}%"></em></i></div>`).join('')||'<p class="rp-empty">لا توجد مشاريع.</p>'}</section>
+    <section class="kd-panel"><div class="kd-panel-title"><div><small>04 / الأنواع</small><h2>توزيع المشاريع</h2></div></div>${[...d.byType].sort((a,b)=>b[1]-a[1]).slice(0,7).map(([label,n])=>`<div class="kd-type"><div><span>${esc(label)}</span><b>${n}</b></div><i><em style="width:${d.projects.length?Math.round(n/d.projects.length*100):0}%"></em></i></div>`).join('')||'<p class="rp-empty">لا توجد مشاريع.</p>'}</section>
     <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>05 / المتابعة</small><h2>أولويات العمل</h2></div><b class="kd-count">${priorities.length} ${reportProjectWording(priorities.length)}</b></div><div class="kd-priority-list kd-priority-all">${priorities.map(p=>`<div><b>${esc(p.name||'مشروع بلا اسم')}</b><span>${esc(projectPriorityReasons(p).join(' · '))}</span></div>`).join('')||'<p class="rp-empty">لا توجد تحديات أو عوائق أو قرارات مطلوبة لمشاريع الفترة.</p>'}</div></section>
     <section class="kd-panel"><div class="kd-panel-title"><div><small>06 / اكتمال البيانات</small><h2>سجلات المتابعة</h2></div></div><div class="kd-mini"><b>${d.meetings.length}</b><span>اجتماعات خلال الفترة</span></div><div class="kd-mini"><b>${d.visits.length}</b><span>زيارات ميدانية</span></div><div class="kd-mini"><b>${missingDates}</b><span>أعمال جارية بلا موعد متوقع</span></div></section>
     <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>07 / التنسيق والمتابعة</small><h2>الأعمال الإدارية</h2></div><b class="kd-count">${admin.total} عمل</b></div><div class="kd-admin-stats"><div class="kd-mini"><b>${admin.done}</b><span>مكتمل</span></div><div class="kd-mini"><b>${admin.wip}</b><span>قيد التنفيذ</span></div><div class="kd-mini"><b>${admin.logs}</b><span>أعمال موثقة</span></div><div class="kd-mini"><b>${admin.tasks}</b><span>مهام يومية مسجلة</span></div></div><div class="kd-priority-list">${admin.items.slice(0,5).map(w=>`<div><b>${esc(w.title)}</b><span>${esc(w.date)} · ${w.status==='done'?'مكتمل':'قيد التنفيذ'}</span></div>`).join('')||'<p class="rp-empty">لا توجد أعمال إدارية في الفترة المختارة.</p>'}</div></section>
@@ -5271,7 +5290,7 @@ function exportKpiExcel(selected){
   const trendSheet=X.utils.aoa_to_sheet([['اتجاه التسليمات — '+model.d.label],['الفترة','أعمال مسلّمة','مواعيد مخططة'],...model.trend.map(t=>[t.label,t.done,t.planned])]);
   trendSheet['!views']=[{RTL:true}];trendSheet['!cols']=[{wch:30},{wch:22},{wch:22}];setExcelPrintSetup(trendSheet);
   X.utils.book_append_sheet(wb,trendSheet,'اتجاه التسليمات');
-  const projectSheet=X.utils.aoa_to_sheet([['قائمة المشاريع — '+model.d.label],['المشروع','الرقم','الحالة','النوع','الجهة','التحديات','العائق','القرار المطلوب'],...model.d.projects.map(p=>[p.name||'',p.projectNo||'',isEffectivelyDone(p)?'مكتمل':p.overallStatus||'',p.customType||p.type||'',p.requestingEntity||'',p.riskLevel||'',p.blocker||'',p.decisionRequired||''])]);
+  const projectSheet=X.utils.aoa_to_sheet([['قائمة المشاريع — '+model.d.label],['المشروع','الرقم','الحالة','النوع','الجهة','التحديات','العائق','القرار المطلوب'],...model.d.projects.map(p=>[p.name||'',p.projectNo||'',isEffectivelyDone(p)?'مكتمل':p.overallStatus||'',canonicalProjectType(p),p.requestingEntity||'',p.riskLevel||'',p.blocker||'',p.decisionRequired||''])]);
   projectSheet['!views']=[{RTL:true}];projectSheet['!cols']=[{wch:38},{wch:18},{wch:19},{wch:20},{wch:24},{wch:17},{wch:40},{wch:40}];setExcelPrintSetup(projectSheet);
   X.utils.book_append_sheet(wb,projectSheet,'مشاريع الفترة');
   writeExcelFile(wb,`لوحة_مؤشرات_الأداء_${dStr.replace(/\//g,'-')}.xlsx`);
@@ -5307,7 +5326,7 @@ function reportProjectData(month){
   const byDept=DEPT_MAP.map(([key,label])=>({key,label,done:done.filter(x=>x.key===key).length,active:active.filter(x=>x.key===key).length,overdue:overdue.filter(x=>x.key===key).length}));
   const highRisk=activeProjects.filter(p=>p.riskLevel==='مرتفع');
   const decisions=activeProjects.filter(p=>String(p.decisionRequired||'').trim());
-  const byType=new Map();activeProjects.forEach(p=>{const type=p.customType||p.type||'غير محدد';byType.set(type,(byType.get(type)||0)+1);});
+  const byType=new Map();activeProjects.forEach(p=>{const type=canonicalProjectType(p);byType.set(type,(byType.get(type)||0)+1);});
   const byEntity=new Map();activeProjects.forEach(p=>{const entity=p.requestingEntity||'غير محددة';byEntity.set(entity,(byEntity.get(entity)||0)+1);});
   return {month,today,sections,done,undated,active,activeProjects,overdue,soon,missing,highRisk,decisions,onTime,lateDone,trend,byDept,byType,byEntity};
 }
@@ -5320,7 +5339,7 @@ function reportProjectSection(title,items,empty){
   return `<section class="rp-section"><h3>${esc(title)} <span class="rp-count">${items.length}</span></h3>${items.length?items.map(({p,sec,label})=>{
     const names=Array.isArray(sec.engineers)&&sec.engineers.length?sec.engineers.map(e=>e.name||e.username).filter(Boolean).join('، '):sec.engineer||'—';
     const delay=sec.status==='قيد العمل'&&sec.endDate&&sec.endDate<reportToday()?`<span class="rp-alert">متأخر ${daysBetween(sec.endDate,reportToday())} يوم</span>`:'';
-    return `<article class="rp-item"><div class="rp-item-head"><strong>${esc(p.name||'مشروع بلا اسم')}</strong><span class="rp-badge">${esc(label)}</span></div><div class="rp-meta">${esc(p.projectNo||'بلا رقم')} · ${esc(p.customType||p.type||'نوع غير محدد')} · ${esc(p.requestingEntity||'جهة غير محددة')}</div><div class="rp-grid"><span>المهندس: <b>${esc(names)}</b></span><span>الاستلام: <b>${esc(sec.startDate||'—')}</b></span><span>التسليم المتوقع: <b>${esc(sec.endDate||'—')}</b></span><span>التسليم الفعلي: <b>${esc(sec.actualDate||'—')}</b></span>${p.area?`<span>المساحة: <b>${esc(p.area)}</b></span>`:''}${p.cost?`<span>التكلفة: <b>${esc(p.cost)} ر.ع</b></span>`:''}</div>${sec.notes?`<div class="rp-note">ملاحظات القسم: ${esc(sec.notes)}</div>`:''}${delay}</article>`;
+    return `<article class="rp-item"><div class="rp-item-head"><strong>${esc(p.name||'مشروع بلا اسم')}</strong><span class="rp-badge">${esc(label)}</span></div><div class="rp-meta">${esc(p.projectNo||'بلا رقم')} · ${esc(projectTypeLabel(p))} · ${esc(p.requestingEntity||'جهة غير محددة')}</div><div class="rp-grid"><span>المهندس: <b>${esc(names)}</b></span><span>الاستلام: <b>${esc(sec.startDate||'—')}</b></span><span>التسليم المتوقع: <b>${esc(sec.endDate||'—')}</b></span><span>التسليم الفعلي: <b>${esc(sec.actualDate||'—')}</b></span>${p.area?`<span>المساحة: <b>${esc(p.area)}</b></span>`:''}${p.cost?`<span>التكلفة: <b>${esc(p.cost)} ر.ع</b></span>`:''}</div>${sec.notes?`<div class="rp-note">ملاحظات القسم: ${esc(sec.notes)}</div>`:''}${delay}</article>`;
   }).join(''):`<p class="rp-empty">${esc(empty||'لا توجد بيانات مسجلة.')}</p>`}</section>`;
 }
 function reportProjectDossier(p){
@@ -5337,7 +5356,7 @@ function reportProjectDossier(p){
   const status=isEffectivelyDone(p)?'مكتمل':p.overallStatus||'قيد المتابعة';
   const designStages=[...(Array.isArray(p.ideaStages)?p.ideaStages.map((x,i)=>({title:'مرحلة الفكرة '+(x.stage||i+1),date:x.date,notes:x.notes})):[]),...(Array.isArray(p.opinionStages)?p.opinionStages.map((x,i)=>({title:'الرأي الفني '+(i+1),date:x.date,notes:x.notes})):[])];
   const stageHistory=designStages.length?`<div class="rp-note"><b>مراحل التصميم والرأي الفني</b>${designStages.map(x=>`<p>${esc(x.title)} · ${esc(x.date||'—')} — ${esc(x.notes||'—')}</p>`).join('')}</div>`:'';
-  const summary=[['رقم المشروع',p.projectNo],['نوع المشروع',p.customType||p.type],['الجهة الطالبة',p.requestingEntity],['المساحة',p.area],['التكلفة (ر.ع)',p.cost],['الاستلام العام',p.startDate],['التسليم العام',p.endDate]];
+  const summary=[['رقم المشروع',p.projectNo],['نوع المشروع',canonicalProjectType(p)],['الجهة الطالبة',p.requestingEntity],['المساحة',p.area],['التكلفة (ر.ع)',p.cost],['الاستلام العام',p.startDate],['التسليم العام',p.endDate]];
   return `<article class="rp-dossier"><div class="rp-dossier-head"><div><div class="rp-kicker">ملف المشروع</div><strong>${esc(p.name||'مشروع بلا اسم')}</strong></div><span class="rp-badge">${esc(status)}${p.riskLevel?' · تحديات '+esc(p.riskLevel):''}</span></div><div class="rp-facts">${summary.map(([k,v])=>`<div><small>${k}</small><b>${esc(v||'—')}</b></div>`).join('')}</div>${p.executiveSummary?`<div class="rp-note"><b>ملخص التصميم:</b> ${esc(p.executiveSummary)}</div>`:''}<div class="rp-stage-grid">${stages}</div>${stageHistory}<div class="rp-management">${p.blocker?`<div><b>العوائق العامة</b><p>${esc(p.blocker)}</p></div>`:''}${p.nextAction?`<div><b>الخطوة التالية</b><p>${esc(p.nextAction)}</p></div>`:''}${p.decisionRequired?`<div class="rp-decision"><b>القرار المطلوب</b><p>${esc(p.decisionRequired)}</p></div>`:''}</div></article>`;
 }
 function periodDate(d){return d?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:'';}
@@ -5409,7 +5428,7 @@ function reportPeriodData(kind,key){
   const onTime=done.filter(x=>x.sec.endDate&&x.sec.actualDate<=x.sec.endDate).length;
   const dated=done.filter(x=>x.sec.endDate).length;
   const byDept=DEPT_MAP.map(([dept,label])=>({label,done:done.filter(x=>x.dept===dept).length,planned:planned.filter(x=>x.dept===dept).length}));
-  const byType=new Map();projects.forEach(p=>{const type=p.customType||p.type||'غير محدد';byType.set(type,(byType.get(type)||0)+1);});
+  const byType=new Map();projects.forEach(p=>{const type=canonicalProjectType(p);byType.set(type,(byType.get(type)||0)+1);});
   return {...spec,done,planned,projects,meetings,visits,administrative:administrativeWorkForPeriod(spec),challenges:challengeDataForPeriod(),onTime,dated,byDept,byType};
 }
 function kpiScopeData(){if(combinedKpiRange)return reportPeriodData(combinedKpiRange.kind,combinedKpiRange.key);const kind=/^q[1-4]$/.test(kpiPeriod)?'quarter':({month:'month',selectedMonth:'month',quarter:'quarter',half:'half',year:'year',all:'all'}[kpiPeriod]||'all');const key=kpiPeriod==='selectedMonth'?kpiMonth:/^q[1-4]$/.test(kpiPeriod)?`${kpiYear}-Q${kpiPeriod.slice(1)}`:reportPeriodKey(kind,reportToday().slice(0,7));return reportPeriodData(kind,key);}
@@ -5434,14 +5453,14 @@ function reportVisualSummary(d,mode){
     <div class="pr-metric-grid">${tiles.map((x,i)=>metric(...x,i)).join('')}</div>
     <div class="pr-visual-grid"><div class="pr-feature"><div class="pr-section-label">01 / الالتزام بالتسليم</div><div class="pr-ring-row"><div class="pr-ring"><svg viewBox="0 0 124 124" width="124" height="124" aria-hidden="true"><circle cx="62" cy="62" r="52" fill="none" stroke="#e6ede8" stroke-width="16"/><circle cx="62" cy="62" r="52" fill="none" stroke="#23775b" stroke-width="16" stroke-linecap="round" stroke-dasharray="${((percent||0)*3.267).toFixed(1)} 326.7" transform="rotate(-90 62 62)"/></svg><div><strong>${percent==null?'—':percent+'%'}</strong><small>في الموعد</small></div></div><div class="pr-ring-notes"><b>${d.onTime} أعمال في موعدها</b><span>من ${total} تسليم له موعد مخطط وتاريخ فعلي</span><span>${late.length} أعمال تجاوزت الموعد خلال الفترة</span></div></div></div>
     <div class="pr-feature"><div class="pr-section-label">02 / أداء الأقسام</div>${d.byDept.map(x=>`<div class="pr-dept-chart"><div><b>${esc(x.label)}</b><span>${x.done} تسليم · ${x.planned} موعد</span></div><div class="pr-bar-track"><i style="width:${Math.round(x.done/max*100)}%"></i></div></div>`).join('')}</div></div>
-    <div class="pr-visual-grid"><div class="pr-feature"><div class="pr-section-label">03 / تنوع المشاريع</div>${[...d.byType].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([type,count])=>`<div class="pr-type-row"><span>${esc(type)}</span><i style="width:${d.projects.length?Math.round(count/d.projects.length*100):0}%"></i><b>${count}</b></div>`).join('')||'<p class="rp-empty">لا توجد مشاريع في هذه الفترة.</p>'}</div>
+    <div class="pr-visual-grid"><div class="pr-feature"><div class="pr-section-label">03 / تنوع المشاريع</div>${[...d.byType].sort((a,b)=>b[1]-a[1]).slice(0,7).map(([type,count])=>`<div class="pr-type-row"><span>${esc(type)}</span><i style="width:${d.projects.length?Math.round(count/d.projects.length*100):0}%"></i><b>${count}</b></div>`).join('')||'<p class="rp-empty">لا توجد مشاريع في هذه الفترة.</p>'}</div>
     <div class="pr-feature pr-priorities"><div class="pr-section-label">04 / أولويات المتابعة</div><div><b>${risks.length}</b><span>مشاريع ذات تحديات مرتفعة</span></div><div><b>${decisions.length}</b><span>مشاريع سُجل لها قرار مطلوب</span></div><div><b>${late.length}</b><span>أعمال تجاوزت الموعد المسجل</span></div></div></div><p class="pr-method">المشروع يُحتسب مرة واحدة، وأعمال الأقسام تُحتسب مستقلة. تستند الأرقام إلى التواريخ والحالات المسجلة في الفترة المختارة.</p></div>`;
 }
 
 function periodProjectCard(p,d){
   const esc=reportEsc,deliveries=d.done.filter(x=>x.p===p),deadlines=d.planned.filter(x=>x.p===p),status=isEffectivelyDone(p)?'مكتمل':p.overallStatus||'قيد المتابعة';
   const depts=DEPT_MAP.map(([key,label])=>({label,sec:p[key]})).filter(x=>x.sec&&x.sec.status&&x.sec.status!=='قيد الانتظار'&&x.sec.status!=='لا يوجد');
-  return `<article class="pr-project" role="button" tabindex="0" data-report-project="${esc(p.id||'')}"><div class="pr-project-head"><div><strong>${esc(p.name||'مشروع بلا اسم')}</strong><small>${esc(p.projectNo||'بلا رقم')} · ${esc(p.requestingEntity||'جهة غير محددة')} · ${esc(p.customType||p.type||'نوع غير محدد')}</small></div><span class="pr-pill">${esc(status)}</span></div><div class="pr-project-facts"><span>تسليمات الفترة <b>${deliveries.length}</b></span><span>مواعيد الفترة <b>${deadlines.length}</b></span><span>الأقسام <b>${depts.length}</b></span></div><div class="pr-project-depts">${depts.map(x=>`<span>${esc(x.label)} <em>· ${esc(x.sec.status)}</em></span>`).join('')}</div>${p.executiveSummary?`<p class="pr-project-context"><b>الوصف:</b> ${esc(p.executiveSummary)}</p>`:''}${p.blocker?`<p class="pr-project-context"><b>العائق:</b> ${esc(p.blocker)}</p>`:''}${p.nextAction?`<p class="pr-project-context"><b>الخطوة التالية:</b> ${esc(p.nextAction)}</p>`:''}<div class="pr-project-foot">تفاصيل المشروع وأقسامه ←</div></article>`;
+  return `<article class="pr-project" role="button" tabindex="0" data-report-project="${esc(p.id||'')}"><div class="pr-project-head"><div><strong>${esc(p.name||'مشروع بلا اسم')}</strong><small>${esc(p.projectNo||'بلا رقم')} · ${esc(p.requestingEntity||'جهة غير محددة')} · ${esc(projectTypeLabel(p))}</small></div><span class="pr-pill">${esc(status)}</span></div><div class="pr-project-facts"><span>تسليمات الفترة <b>${deliveries.length}</b></span><span>مواعيد الفترة <b>${deadlines.length}</b></span><span>الأقسام <b>${depts.length}</b></span></div><div class="pr-project-depts">${depts.map(x=>`<span>${esc(x.label)} <em>· ${esc(x.sec.status)}</em></span>`).join('')}</div>${p.executiveSummary?`<p class="pr-project-context"><b>الوصف:</b> ${esc(p.executiveSummary)}</p>`:''}${p.blocker?`<p class="pr-project-context"><b>العائق:</b> ${esc(p.blocker)}</p>`:''}${p.nextAction?`<p class="pr-project-context"><b>الخطوة التالية:</b> ${esc(p.nextAction)}</p>`:''}<div class="pr-project-foot">تفاصيل المشروع وأقسامه ←</div></article>`;
 }
 function reportBrandLogo(){const src=new URL('assets/muscat-governorate-logos.png',document.baseURI).href;return `<span class="report-brand-mark" role="img" aria-label="شعار بلدية مسقط ومحافظة مسقط"><img class="logo-white" src="${src}" alt=""><img class="logo-red" src="${src}" alt=""></span>`;}
 const REPORT_ORGANIZATION='بلدية مسقط - المديرية العامة للشؤون الفنية - دائرة التصميم المركزي';
@@ -5483,7 +5502,7 @@ function reportActivitySection(entries,kind,number){
 function reportProjectGroups(d){
   return reportCategoryGroups(d.projects).map(group=>({
     ...group,tone:['gardens','walkways','buildings'].includes(group.key)?'active':
-      ['proposals','ideas','initiatives'].includes(group.key)?'attention':'other',
+      ['ideasProposals','exhibitions','initiatives'].includes(group.key)?'attention':'other',
     projects:group.projects.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'))
   }));
 }
@@ -5505,7 +5524,7 @@ function reportProjectCards(projects,d,completedOnly=false){
    return '<article data-report-project="'+esc(p.id||'')+'" role="button" tabindex="0" style="break-inside:avoid;page-break-inside:avoid;background:#fff;border:1px solid #dbe6dd;border-top:4px solid '+(done?'#1f7557':'#c7a75e')+';border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;gap:10px;min-width:0;box-shadow:0 2px 8px #16443a0b">'+
      '<div style="display:flex;align-items:start;justify-content:space-between;gap:12px"><div><small style="'+labelStyle+'">'+esc(p.projectNo||'بلا رقم')+'</small><strong style="font-size:15px;line-height:1.5;color:#16443a;display:block">'+esc(p.name||'مشروع بلا اسم')+'</strong></div><span style="flex:none;font-weight:700;background:'+(done?'#e5f4eb':'#fff4da')+';color:#1f5d4c;padding:4px 9px;border-radius:8px;font-size:11px">'+esc(status)+'</span></div>'+
      '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;border-top:1px solid #e1eae3;padding-top:9px">'+
-     '<div><span style="'+labelStyle+'">التصنيف</span><b style="'+valueStyle+'">'+esc(p.customType||p.type||'—')+'</b></div>'+
+     '<div><span style="'+labelStyle+'">التصنيف</span><b style="'+valueStyle+'">'+esc(projectTypeLabel(p))+'</b></div>'+
      '<div><span style="'+labelStyle+'">الجهة الطالبة</span><b style="'+valueStyle+'">'+esc(p.requestingEntity||'—')+'</b></div>'+
      '<div><span style="'+labelStyle+'">'+(completedOnly?'تاريخ الإنجاز الفعلي':'آخر تاريخ مسجل')+'</span><b style="'+valueStyle+'">'+esc(date)+'</b></div>'+
      '<div><span style="'+labelStyle+'">الأقسام ذات الأعمال</span><b style="'+valueStyle+'">'+esc(dept)+'</b></div></div>'+
@@ -5522,7 +5541,7 @@ function reportProjectMatrix(projects,d){
     const delays=sections.filter(x=>x.sec.delayReason).map(x=>x.sec.delayReason).join('؛ ');const follow=[p.decisionRequired&&`قرار: ${p.decisionRequired}`,p.blocker&&`عائق: ${p.blocker}`,delays&&`تأخير: ${delays}`,p.nextAction&&`التالي: ${p.nextAction}`].filter(Boolean).join(' · ')||'—';
     const delivered=sections.filter(x=>x.sec.actualDate&&x.sec.actualDate>=d.from&&x.sec.actualDate<=d.to); const scheduled=sections.filter(x=>x.sec.endDate&&x.sec.endDate>=d.from&&x.sec.endDate<=d.to); const onTime=delivered.length>0&&delivered.every(x=>x.sec.endDate&&x.sec.actualDate<=x.sec.endDate); const movement=[done&&(onTime?'تم تسليم العمل في الموعد':'تم تسليم العمل خلال الفترة'),planned&&scheduled.length&&('تم تحديد موعد التسليم: '+[...new Set(scheduled.map(x=>x.sec.endDate))].sort().join('، '))].filter(Boolean).join(' · ');
     const due=p.endDate||sections.map(x=>x.sec.endDate).filter(Boolean).sort().at(-1)||'—';
-    return `<tr role="button" tabindex="0" data-report-project="${esc(p.id||'')}"><td data-label="المشروع"><strong>${esc(p.name||'مشروع بلا اسم')}</strong><small>${esc(p.projectNo||'بلا رقم')} · ${esc(p.requestingEntity||'—')} · ${esc(p.customType||p.type||'—')}</small></td><td data-label="الحالة"><span class="pr-matrix-state">${esc(status)}</span><small>${sections.length?sections.map(x=>`${esc(x.label.replace('القسم ','').replace('قسم تصميم ',''))}: ${esc(x.sec.status)}`).join(' · '):'لا توجد أعمال أقسام مسجلة'}</small></td><td data-label="الموعد">${esc(due)}</td><td data-label="حالة التسليم خلال الفترة">${esc(movement)}</td><td data-label="ملاحظات المشروع">${esc(reportBriefText(follow,125))}</td></tr>`;
+    return `<tr role="button" tabindex="0" data-report-project="${esc(p.id||'')}"><td data-label="المشروع"><strong>${esc(p.name||'مشروع بلا اسم')}</strong><small>${esc(p.projectNo||'بلا رقم')} · ${esc(p.requestingEntity||'—')} · ${esc(projectTypeLabel(p))}</small></td><td data-label="الحالة"><span class="pr-matrix-state">${esc(status)}</span><small>${sections.length?sections.map(x=>`${esc(x.label.replace('القسم ','').replace('قسم تصميم ',''))}: ${esc(x.sec.status)}`).join(' · '):'لا توجد أعمال أقسام مسجلة'}</small></td><td data-label="الموعد">${esc(due)}</td><td data-label="حالة التسليم خلال الفترة">${esc(movement)}</td><td data-label="ملاحظات المشروع">${esc(reportBriefText(follow,125))}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function reportProjectPortfolio(d,options=null){
@@ -5640,7 +5659,7 @@ function kpiPosterHTML(selected){
   const projectTotals=reportProjectMetrics(d);
   const activeSections=new Set((selected||KPI_SECTION_OPTIONS.map(x=>x[0])).map(String));
   const indicators=[[projectTotals.total,reportProjectWording(projectTotals.total),''],[projectTotals.completed,'مشاريع منجزة',''],[projectTotals.active,'جاري العمل عليها',projectTotals.stopped?projectTotals.stopped+' متوقفة أو ملغاة':''],[completion,'إنجاز الأقسام',`${completed} من ${total} عمل`],[punctuality,'الالتزام',`${onTime} من ${due} تسليم`],[challenges.total,'تحديات الدائرة',`مرتفع ${challenges.byImpact['مرتفع']} · متوسط ${challenges.byImpact['متوسط']} · منخفض ${challenges.byImpact['منخفض']}`]];
-  const types=[...d.byType].sort((a,b)=>b[1]-a[1]),shown=types.slice(0,5),remaining=types.slice(5).reduce((n,[,v])=>n+v,0);
+  const types=[...d.byType].sort((a,b)=>b[1]-a[1]),shown=types.slice(0,7),remaining=types.slice(7).reduce((n,[,v])=>n+v,0);
   const totalProjects=Math.max(1,d.projects.length);
   const headlineItems=indicators.filter((_,i)=>activeSections.has(['2','2','2','3','3','7'][i]));
   const markup=`${selectedKpiSectionCSS(selected,'poster')}<section class="lead-slide kpi-poster-page"><div class="kpost"><header class="kpost-head"><div><small>${esc(REPORT_ORGANIZATION)}</small><h1>لوحة مؤشرات الأداء</h1><p>${esc(d.label)} · ${esc(d.from)} إلى ${esc(d.to)}</p></div>${reportBrandLogo()}</header>
@@ -5993,7 +6012,7 @@ function exportPeriodExcel(selType,periodKind,periodKey,description='all',option
     };
     add('الملخص التنفيذي',['المؤشر','العدد'],[['إجمالي الأعمال المكتملة',d.totalCompleted],...(reportSectionAllowed('all','projects',options)?[['المشاريع والمقترحات والأفكار',d.completedCount]]:[]),...(reportSectionAllowed('all','administrative',options)?[['الأعمال الإدارية المكتملة',d.workCount]]:[])]);
     if(reportSectionAllowed('all','projects',options))reportCategoryGroups(d.projects).forEach(g=>add(g.title,['المشروع','رقمه','النوع','الجهة','آخر تسليم فعلي','الحالة'],
-      g.projects.map(p=>reportDisplayMode(options)==='detailed'?[p.name||'',p.projectNo||'',p.customType||p.type||'',p.requestingEntity||'',p._reportCompletedDate,'مكتمل']:[p.name||'','','','','','مكتمل'])));
+      g.projects.map(p=>reportDisplayMode(options)==='detailed'?[p.name||'',p.projectNo||'',canonicalProjectType(p),p.requestingEntity||'',p._reportCompletedDate,'مكتمل']:[p.name||'','','','','','مكتمل'])));
     if(reportSectionAllowed('all','administrative',options))add('الأعمال المكتملة',['العمل','النوع','المسؤول','تاريخ الإنجاز','التفاصيل'],
       d.administrative.items.map(w=>[w.title||'',w.category||'',w.by||'',w.date,[w.desc,w.notes].filter(Boolean).join(' · ')]));
     writeExcelFile(book,'التقرير_المكتمل_'+d.key+'.xlsx');return;
@@ -6036,7 +6055,7 @@ function exportPeriodExcel(selType,periodKind,periodKey,description='all',option
   ]:summary;
   addSheet('الملخص التنفيذي',[{title:'تقرير '+d.label,headers:['المؤشر','العدد'],rows:scopedSummary}]);
   if(reportSectionAllowed(selType,'projects',options)){
-    const sections=reportProjectGroups(d).map(g=>({title:g.title+' · '+g.projects.length+' مشروع',headers:['المشروع','رقم المشروع','الحالة','النوع','الجهة','تسليمات الفترة','مواعيد الفترة','التحديات','الخطوة التالية','القرار المطلوب'],rows:g.projects.map(p=>reportDisplayMode(options)!=='detailed'&&isEffectivelyDone(p)?[p.name||'','','مكتمل','','','','','','','']:[p.name||'',p.projectNo||'',isEffectivelyDone(p)?'مكتمل':p.overallStatus||'',p.customType||p.type||'',p.requestingEntity||'',d.done.filter(x=>x.p===p).length,d.planned.filter(x=>x.p===p).length,p.riskLevel||'',p.nextAction||'',p.decisionRequired||''])}));
+    const sections=reportProjectGroups(d).map(g=>({title:g.title+' · '+g.projects.length+' مشروع',headers:['المشروع','رقم المشروع','الحالة','النوع','الجهة','تسليمات الفترة','مواعيد الفترة','التحديات','الخطوة التالية','القرار المطلوب'],rows:g.projects.map(p=>reportDisplayMode(options)!=='detailed'&&isEffectivelyDone(p)?[p.name||'','','مكتمل','','','','','','','']:[p.name||'',p.projectNo||'',isEffectivelyDone(p)?'مكتمل':p.overallStatus||'',canonicalProjectType(p),p.requestingEntity||'',d.done.filter(x=>x.p===p).length,d.planned.filter(x=>x.p===p).length,p.riskLevel||'',p.nextAction||'',p.decisionRequired||''])}));
     addSheet('المشاريع',sections.length?sections:[{title:'المشاريع',headers:[],rows:[]}]);
   }
   if(reportSectionAllowed(selType,'challenges',options))addSheet('التحديات',[
@@ -6323,7 +6342,7 @@ function openListsModal(){
   modal.appendChild(body);overlay.appendChild(modal);
 
   function fill(){
-    const keys=['type','entity','jobTitle'];
+    const keys=['entity','jobTitle']; // أنواع المشاريع سبعة ثابتة معتمدة ولا تُضاف إليها بنود
     body.innerHTML=`<p style="font-size:13px;color:var(--muted);margin-bottom:16px">
       أضف بنوداً جديدة لأي قائمة، وستظهر فوراً لكل المستخدمين. البنود الأساسية لا يمكن حذفها؛ يمكنك حذف ما تضيفه فقط.</p>`;
     keys.forEach(key=>{

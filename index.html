@@ -1708,13 +1708,13 @@ function completedReportTable(items){
       <td>${esc(p._reportCompletedDate)}</td>
       <td>${esc(DEPT_MAP.filter(([k])=>p[k]?.status==='مكتمل').map(([,name])=>name).join('، ')||'—')}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function completedReportSummary(d){
+function completedReportSummary(d,options=null){
   return `<div class="pr-report-identity"><span>${REPORT_ORGANIZATION}</span><h2>الملخص التنفيذي</h2></div>
     <header class="pr-exec-head"><div class="pr-exec-copy"><h1>تقرير الأعمال المكتملة</h1><p>${reportEsc(d.label)} · ${d.from} إلى ${d.to}</p></div>${reportBrandLogo()}</header>
     <section class="pr-exec"><div class="pr-exec-facts">
       <div><small>01</small><strong>${d.totalCompleted}</strong><span>إجمالي الأعمال المنجزة</span></div>
-      <div><small>02</small><strong>${d.completedCount}</strong><span>مشاريع ومقترحات وأفكار منجزة</span></div>
-      <div><small>03</small><strong>${d.workCount}</strong><span>أعمال إدارية مكتملة</span></div>
+      ${reportSectionAllowed('all','projects',options)?`<div><small>02</small><strong>${d.completedCount}</strong><span>مشاريع ومقترحات وأفكار منجزة</span></div>`:''}
+      ${reportSectionAllowed('all','administrative',options)?`<div><small>03</small><strong>${d.workCount}</strong><span>أعمال إدارية مكتملة</span></div>`:''}
     </div><div class="pr-exec-story"><div><b>نطاق التقرير</b><p>الأعمال المكتملة خلال الفترة وفق تاريخ آخر تسليم فعلي للمشروع أو تاريخ إكمال العمل الإداري، دون احتساب المواعيد المتوقعة.</p></div></div></section>`;
 }
 function completedReportSections(d,options=null){
@@ -1722,7 +1722,7 @@ function completedReportSections(d,options=null){
     ${reportSectionAllowed('all','administrative',options)?`<section class="pr-section"><div class="pr-title"><span>02</span><h2>الأعمال الإدارية المكتملة · ${d.workCount}</h2></div>${d.workCount?reportAdministrativeSection(d,d.administrative.items):'<p class="rp-empty">لا توجد أعمال إدارية مكتملة ضمن الفترة.</p>'}</section>`:''}`;
 }
 function completedReportSlides(kind,key,options=null){
-  const d=completedReportData(kind,key,options),pages=[['الملخص التنفيذي',completedReportSummary(d)]];
+  const d=completedReportData(kind,key,options),pages=[['الملخص التنفيذي',completedReportSummary(d,options)]];
   if(reportSectionAllowed('all','projects',options))for(let i=0;i<d.projects.length;i+=7)pages.push(['المشاريع المكتملة',completedReportTable(d.projects.slice(i,i+7))]);
   if(reportSectionAllowed('all','administrative',options))for(let i=0;i<d.workCount;i+=5)pages.push(['الأعمال الإدارية المكتملة',reportAdministrativeSection(d,d.administrative.items.slice(i,i+5))]);
   return pages.map(([title,html],i)=>slideFrame(title,html,i+1,pages.length));
@@ -5332,7 +5332,7 @@ function reportAdministrativeSection(d,entries=d.administrative.items,page=0,pag
 function buildReportHTML(selType,periodKind,periodKey,description='all',options=null){
   if(description==='completed'){
     const d=completedReportData(periodKind,periodKey,options);
-    return `<div class="period-report">${completedReportSummary(d)}${completedReportSections(d,options)}<footer class="pr-foot">تاريخ استخراج التقرير: ${reportEsc(reportToday())} · الإنجازات المؤرخة فقط.</footer></div>`;
+    return `<div class="period-report">${completedReportSummary(d,options)}${completedReportSections(d,options)}<footer class="pr-foot">تاريخ استخراج التقرير: ${reportEsc(reportToday())} · الإنجازات المؤرخة فقط.</footer></div>`;
   }
   const d=reportScopedData(periodKind,periodKey,options),esc=reportEsc;
   let out=`<div class="period-report">${reportExecutiveSummary(d,selType,options)}`;
@@ -5617,10 +5617,10 @@ function exportPeriodExcel(selType,periodKind,periodKey,description='all',option
       ws['!views']=[{RTL:true}];ws['!cols']=cols.map((_,i)=>({wch:i===0?42:i===cols.length-1?44:24}));
       X.utils.book_append_sheet(book,ws,name);
     };
-    add('الملخص التنفيذي',['المؤشر','العدد'],[['إجمالي الأعمال المكتملة',d.totalCompleted],['المشاريع والمقترحات والأفكار',d.completedCount],['الأعمال الإدارية المكتملة',d.workCount]]);
-    add('المشاريع المكتملة',['المشروع','رقمه','النوع','الجهة','آخر تسليم فعلي','الحالة'],
+    add('الملخص التنفيذي',['المؤشر','العدد'],[['إجمالي الأعمال المكتملة',d.totalCompleted],...(reportSectionAllowed('all','projects',options)?[['المشاريع والمقترحات والأفكار',d.completedCount]]:[]),...(reportSectionAllowed('all','administrative',options)?[['الأعمال الإدارية المكتملة',d.workCount]]:[])]);
+    if(reportSectionAllowed('all','projects',options))add('المشاريع المكتملة',['المشروع','رقمه','النوع','الجهة','آخر تسليم فعلي','الحالة'],
       d.projects.map(p=>[p.name||'',p.projectNo||'',p.customType||p.type||'',p.requestingEntity||'',p._reportCompletedDate,'مكتمل']));
-    add('الأعمال المكتملة',['العمل','النوع','المسؤول','تاريخ الإنجاز','التفاصيل'],
+    if(reportSectionAllowed('all','administrative',options))add('الأعمال المكتملة',['العمل','النوع','المسؤول','تاريخ الإنجاز','التفاصيل'],
       d.administrative.items.map(w=>[w.title||'',w.category||'',w.by||'',w.date,[w.desc,w.notes].filter(Boolean).join(' · ')]));
     X.writeFile(book,'التقرير_المكتمل_'+d.key+'.xlsx');return;
   }
@@ -5653,7 +5653,14 @@ function exportPeriodExcel(selType,periodKind,periodKey,description='all',option
   ]:selType==='projects'||selType==='all'?[
     [`مشروع خلال ${period}`,total],['مشاريع منجزة',completed],['جاري العمل عليها',active],...(stopped?[['متوقفة أو ملغاة',stopped]]:[]),...(selType==='all'?[['أعمال إدارية',d.administrative.total]]:[])
   ]:selType==='meetings'?[['اجتماعات موثقة',d.meetings.length]]:[['زيارات موثقة',d.visits.length]];
-  addSheet('الملخص التنفيذي',[{title:'تقرير '+d.label,headers:['المؤشر','العدد'],rows:summary}]);
+  const scopedSummary=options?[
+    ...(reportSectionAllowed(selType,'projects',options)?[[`مشروع خلال ${period}`,total],['مشاريع منجزة',completed],['جاري العمل عليها',active]]:[]),
+    ...(reportSectionAllowed(selType,'meetings',options)?[['اجتماعات موثقة',d.meetings.length]]:[]),
+    ...(reportSectionAllowed(selType,'visits',options)?[['زيارات موثقة',d.visits.length]]:[]),
+    ...(reportSectionAllowed(selType,'administrative',options)?[['أعمال إدارية',d.administrative.total],['مكتملة',d.administrative.done]]:[]),
+    ...(reportSectionAllowed(selType,'challenges',options)?[['تحديات قائمة',d.challenges.total]]:[])
+  ]:summary;
+  addSheet('الملخص التنفيذي',[{title:'تقرير '+d.label,headers:['المؤشر','العدد'],rows:scopedSummary}]);
   if(reportSectionAllowed(selType,'projects',options)){
     const sections=reportProjectGroups(d).map(g=>({title:g.title+' · '+g.projects.length+' مشروع',headers:['المشروع','رقم المشروع','الحالة','النوع','الجهة','تسليمات الفترة','مواعيد الفترة','التحديات','الخطوة التالية','القرار المطلوب'],rows:g.projects.map(p=>[p.name||'',p.projectNo||'',isEffectivelyDone(p)?'مكتمل':p.overallStatus||'',p.customType||p.type||'',p.requestingEntity||'',d.done.filter(x=>x.p===p).length,d.planned.filter(x=>x.p===p).length,p.riskLevel||'',p.nextAction||'',p.decisionRequired||''])}));
     addSheet('المشاريع',sections.length?sections:[{title:'المشاريع',headers:[],rows:[]}]);

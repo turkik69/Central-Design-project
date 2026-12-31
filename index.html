@@ -804,17 +804,22 @@ const IMPORT_FULL_COLS=['اسم المشروع','رقم المشروع','الن�
 const IMPORT_SIMPLE_COLS=['اسم المشروع','رقم المشروع','الجهة الطالبة','تاريخ الاستلام','تاريخ التسليم المتوقع'];
 /* اسم الموظف تركي بن خلفان اليحيائي مستقل تماماً عن حساب المشرف. */
 const TURKI_ARCH_ASSIGNMENT_ID='architectural_turki_bin_khalfan';
+function isArchitecturalTurki(u){
+  if(!u||u.role==='admin'||u.username===ADMIN.user)return false;
+  const normalized=String(u.name||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/^م\s*[.．]\s*/,'').replace(/\s+/g,' ').trim();
+  return normalized==='تركي بن خلفان اليحيائي'||normalized==='تركي بن خلفان بن ناصر اليحيائي';
+}
 function assignedTurkiUser(){
-  const normal=v=>String(v||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/^م\s*[.．]\s*/,'').replace(/\s+/g,' ').trim();
-  const employee=state.users.find(u=>u.role!=='admin'&&u.username&&u.username!==ADMIN.user&&u.active!==false&&normal(u.name)===normal('تركي بن خلفان اليحيائي'));
-  return employee?{...employee,name:'تركي بن خلفان اليحيائي',dept:'architectural'}:
+  const employee=state.users.find(u=>u.username&&u.active!==false&&isArchitecturalTurki(u));
+  return employee?{...employee,dept:'architectural'}:
     {username:TURKI_ARCH_ASSIGNMENT_ID,name:'تركي بن خلفان اليحيائي',dept:'architectural',jobTitle:'مهندس تصميم داخلي',assignmentOnly:true};
 }
 function assignableStaff(dept){
   const staff=state.users.filter(u=>u.role!=='admin'&&u.username&&u.username!==ADMIN.user&&u.active!==false&&(dept==='all'||u.dept===dept)).map(u=>({...u}));
   if(dept==='all'||dept==='architectural'){
-    const turki=assignedTurkiUser(),i=staff.findIndex(u=>u.username===turki.username);
-    if(i>=0)staff[i]=turki;else staff.push(turki);
+    const unique=staff.filter(u=>!isArchitecturalTurki(u)&&u.username!==TURKI_ARCH_ASSIGNMENT_ID);
+    unique.push(assignedTurkiUser());
+    return unique.sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar'));
   }
   return staff.sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar'));
 }
@@ -2456,7 +2461,7 @@ function openProjectModal(project, navCtx){
       const shown=box?[...box.querySelectorAll('input[type=checkbox]')].map(cb=>cb.value):[];
       const previous=sectionEngineerUsernames(original).filter(username=>shown.includes(username));
       if(!box || (previous.length===engineers.length && previous.every(username=>engineers.some(e=>e.username===username))))return null;
-      const retained=(original.engineers||[]).filter(e=>!shown.includes(e.username));
+      const retained=(original.engineers||[]).filter(e=>!shown.includes(e.username)&&!(key==='architectural'&&(e.username===TURKI_ARCH_ASSIGNMENT_ID||isArchitecturalTurki(e))&&engineers.some(x=>x.username===assignedTurkiUser().username)));
       engineers.push(...retained);
       // اسم العرض المجمّع + توافق رجعي مع الحقول القديمة
       const names=engineers.map(e=>e.name).join('، ');
@@ -2715,6 +2720,12 @@ function deptCard(title,prefixKey,d){
   let selected=[];
   if(Array.isArray(d.engineers)) selected=d.engineers.map(e=>e.username).filter(Boolean);
   else if(d.engineerUsername) selected=[d.engineerUsername];
+  if(prefixKey==='architectural'){
+    const canonical=assignedTurkiUser();
+    if(selected.includes(TURKI_ARCH_ASSIGNMENT_ID)||(d.engineers||[]).some(isArchitecturalTurki)){
+      selected=[...new Set([...selected.filter(id=>id!==TURKI_ARCH_ASSIGNMENT_ID),canonical.username])];
+    }
+  }
   // اسم قديم مكتوب يدوياً وغير مربوط بحساب
   const legacyName = (!selected.length && d.engineer && !deptEngineers.some(u=>u.name===d.engineer)) ? d.engineer : '';
   const engBox = deptEngineers.length

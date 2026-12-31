@@ -1725,7 +1725,8 @@ function completedReportSlides(kind,key,options=null){
   const d=completedReportData(kind,key,options),pages=[['الملخص التنفيذي',completedReportSummary(d,options)]];
   if(reportSectionAllowed('all','projects',options))for(const g of reportCategoryGroups(d.projects))for(let i=0;i<g.projects.length;i+=5)pages.push([g.title+' المكتملة',`<div class="pr-group pr-group-active"><div class="pr-group-head"><h3>${reportEsc(g.title)} · مكتملة</h3><span>${g.projects.length} مشروع</span></div>${reportProjectCards(g.projects.slice(i,i+5),d,true)}</div>`]);
   if(reportSectionAllowed('all','administrative',options))for(let i=0;i<d.workCount;i+=5)pages.push(['الأعمال الإدارية المكتملة',reportAdministrativeSection(d,d.administrative.items.slice(i,i+5))]);
-  return pages.map(([title,html],i)=>slideFrame(title,html,i+1,pages.length));
+  const numbered=renumberReportSlides(pages);
+  return numbered.map(([title,html],i)=>slideFrame(title,html,i+1,numbered.length));
 }
 
 
@@ -1784,6 +1785,18 @@ function reportScopedData(kind,key,options){
     meetings:reportSectionAllowed('all','meetings',options)?data.meetings:[],
     visits:reportSectionAllowed('all','visits',options)?data.visits:[]};
 }
+
+function renumberReportSlides(contents){
+ let next=0;const kinds=new Map();
+ return contents.map(([title,html,cover])=>{
+   if(title==='الملخص التنفيذي')return [title,html,cover];
+   if(!kinds.has(title))kinds.set(title,reportSequentialNumber(++next));
+   const ordinal=kinds.get(title);
+   const re=/(<div class="pr-title"><span>)([^<]*)(<\/span>)/;
+   const updated=re.test(html)?html.replace(re,(_,a,old,b)=>a+ordinal+b):html;
+   return [ordinal+' / '+title,updated,cover];
+ });
+}
 function reportSlides(selType,periodKind,periodKey,description='all',options=null){
   if(description==='completed')return completedReportSlides(periodKind,periodKey,options);
   const d=reportScopedData(periodKind,periodKey,options),contents=[];
@@ -1812,7 +1825,8 @@ function reportSlides(selType,periodKind,periodKey,description='all',options=nul
     if(!reportSectionAllowed(selType,kind,options))continue;
     for(let i=0;i<entries.length;i+=2)contents.push([label,`<div class="pr-activity-list">${entries.slice(i,i+2).map(item=>reportActivityCard(item,kind)).join('')}</div>`]);
   }
-  return contents.map(([title,html,cover],i)=>slideFrame(title,html,i+1,contents.length,cover));
+  const numbered=renumberReportSlides(contents);
+  return numbered.map(([title,html,cover],i)=>slideFrame(title,html,i+1,numbered.length,cover));
 }
 
 function renderCard(p){
@@ -5378,7 +5392,7 @@ function reportProjectMatrix(projects,d){
 }
 function reportProjectPortfolio(d){
   const esc=reportEsc,groups=reportProjectGroups(d);
-  return `<section class="pr-section"><div class="pr-title"><span>01</span><h2>قائمة المشاريع · ${d.projects.length}</h2></div><p class="pr-caption">تصنيف المشاريع حسب الحاجة للمتابعة والحالة العامة. تفتح تفاصيل المشاريع بالنقر على صف المشروع داخل المنصة.</p>${groups.map(g=>`<div class="pr-group pr-group-${g.tone}"><div class="pr-group-head"><h3>${esc(g.title)}</h3><span>${g.projects.length} ${reportProjectWording(g.projects.length)}</span></div>${reportProjectCards(g.projects,d)}</div>`).join('')||'<p class="rp-empty">لا توجد مشاريع لهذه الفترة.</p>'}</section>`;
+  return `<section class="pr-section"><div class="pr-title"><span>01</span><h2>قائمة المشاريع · ${d.projects.length}</h2></div><p class="pr-caption">تصنيف المشاريع حسب الحاجة للمتابعة والحالة العامة. تفتح تفاصيل المشاريع بالنقر على صف المشروع داخل المنصة.</p>${groups.map((g,i)=>`<div class="pr-group pr-group-${g.tone}"><div class="pr-group-head"><h3>${reportSequentialNumber(i+1)} / ${esc(g.title)}</h3><span>${g.projects.length} ${reportProjectWording(g.projects.length)}</span></div>${reportProjectCards(g.projects,d)}</div>`).join('')||'<p class="rp-empty">لا توجد مشاريع لهذه الفترة.</p>'}</section>`;
 }
 
 function reportChallengeSection(d,entries=d.challenges.items,page=0,pages=0){

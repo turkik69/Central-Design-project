@@ -1683,14 +1683,15 @@ function openProjectOverview(p){
   document.body.appendChild(overlay);
 }
 
+/* مرجع واحد لتاريخ إنجاز المشروع: أحدث تسليم فعلي موثق لقسم مكتمل. */
+function projectActualCompletionDate(p){
+  return DEPT_MAP.filter(([k])=>p[k]?.status==='مكتمل'&&p[k]?.status!=='لا يوجد')
+    .map(([k])=>p[k]?.actualDate).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))).sort().at(-1)||'';
+}
 function completedReportData(kind,key){
   const d=reportPeriodData(kind,key);
   const valid=date=>/^\d{4}-\d{2}-\d{2}$/.test(String(date||''))&&date>=d.from&&date<=d.to;
-  const projects=state.projects.filter(isEffectivelyDone).map(p=>{
-    const dates=DEPT_MAP.filter(([k])=>p[k]?.status==='مكتمل')
-      .map(([k])=>p[k]?.actualDate).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x||''))).sort();
-    return {...p,_reportCompletedDate:dates.at(-1)||''};
-  }).filter(p=>valid(p._reportCompletedDate))
+  const projects=d.projects.filter(isEffectivelyDone).map(p=>({...p,_reportCompletedDate:projectActualCompletionDate(p)})).filter(p=>valid(p._reportCompletedDate))
     .sort((a,b)=>b._reportCompletedDate.localeCompare(a._reportCompletedDate));
   const works=d.administrative.items.filter(w=>w.status==='done'&&valid(w.date));
   return {...d,completedOnly:true,projects,done:[],planned:[],meetings:[],visits:[],
@@ -5139,7 +5140,7 @@ function reportPeriodData(kind,key){
   const entries=state.projects.flatMap(p=>DEPT_MAP.filter(([dept])=>p[dept]?.status!=='لا يوجد').map(([dept,label])=>({p,dept,label,sec:p[dept]||{}})));
   const done=entries.filter(x=>x.sec.status==='مكتمل'&&inRange(x.sec.actualDate));
   const planned=entries.filter(x=>inRange(x.sec.endDate));
-  const projects=kind==='all'?state.projects.slice():state.projects.filter(p=>done.some(x=>x.p===p)||planned.some(x=>x.p===p)||inRange(p.startDate)||inRange(p.endDate)||(p.startDate&&p.endDate&&p.startDate<=spec.to&&p.endDate>=spec.from)||p.ideaStages?.some(s=>inRange(s.date))||p.opinionStages?.some(s=>inRange(s.date)));
+  const projects=kind==='all'?state.projects.slice():state.projects.filter(p=>done.some(x=>x.p===p)||planned.some(x=>x.p===p)||inRange(p.startDate)||inRange(p.endDate)||(p.startDate&&p.endDate&&p.startDate<=spec.to&&p.endDate>=spec.from)||p.ideaStages?.some(s=>inRange(s.date))||p.opinionStages?.some(s=>inRange(s.date))||(isEffectivelyDone(p)&&inRange(projectActualCompletionDate(p))));
   const meetings=state.meetings.filter(m=>inRange(m.date)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const visits=state.visits.filter(v=>inRange(v.date)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const onTime=done.filter(x=>x.sec.endDate&&x.sec.actualDate<=x.sec.endDate).length;

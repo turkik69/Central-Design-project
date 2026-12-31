@@ -49,6 +49,9 @@ async function main(){
   await ctx.saveProject({structural:ctx.serialized},'project',{structural:original});
   assert.equal(persisted.structural.engineerUsername,'other');
   for(const field of ['status','actualDate','eval','endDateApproval','unknown'])assert.deepEqual(persisted.structural[field],original[field]);
+  // Periodic reports: detailed/summary choice wired to preview, slides and Excel.
+  for(const marker of ['data-rep-display="detailed"','data-rep-display="summary"','displayMode:selDisplayMode','function reportDisplayMode(options)','reportProjectPortfolio(d,options)','rep-group-chip','REPORT_GROUP_ICONS','rep-choice-grid'])assert(html.includes(marker),marker);
+  assert(html.includes("reportDisplayMode(options)==='detailed'"));
   const card=ctx.deptCard('الإنشائي','structural',original);
   assert(!html.includes('act-assign'));assert(!html.includes('function openProjectAssignment'));
   const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});

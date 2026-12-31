@@ -411,12 +411,21 @@ function normalizeProjectTypeValue(value){
 }
 function canonicalProjectType(project){
   if(!project)return 'أخرى';
-  const special=[project.type,project.customType,project.overallStatus,project.name].filter(Boolean).join(' ').normalize('NFKC');
+  /* النوع المحفوظ صراحةً يغلب دائمًا أي استنتاج من اسم المشروع أو حالته،
+     حتى لا يرجع مشروع اسمه فيه «المعارض» إلى معارض بعد اختيار مماشي وحفظه. */
+  const explicit=String(project.type||'').trim().normalize('NFKC');
+  if(PROJECT_TYPES.includes(explicit)){
+    if(explicit!=='أخرى')return explicit;
+    return project.customType?normalizeProjectTypeValue(project.customType):'أخرى';
+  }
+  if(LEGACY_PROJECT_TYPES[explicit])return LEGACY_PROJECT_TYPES[explicit];
+  if(explicit)return normalizeProjectTypeValue(explicit);
+  /* الاستنتاج من الاسم/الحالة للسجلات القديمة التي لا نوع محفوظ لها فقط. */
+  const special=[project.customType,project.overallStatus,project.name].filter(Boolean).join(' ').normalize('NFKC');
   if(/معرض|معارض/.test(special))return 'معارض';
   if(/مبادرة|مبادرات/.test(special))return 'مبادرات';
   if(/فكرة مبدئية|أفكار مبدئية|فكره مبدئيه|الفكرة المبدئية|مقترح|مقترحات/.test(special))return 'أفكار ومقترحات';
-  const kind=project.type==='أخرى'&&project.customType?project.customType:(project.type||project.customType||'');
-  return normalizeProjectTypeValue(kind);
+  return normalizeProjectTypeValue(project.customType||'');
 }
 function projectTypeLabel(project){
   const canonical=canonicalProjectType(project),custom=String(project?.customType||'').trim();

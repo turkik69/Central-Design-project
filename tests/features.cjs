@@ -60,6 +60,13 @@ async function main(){
   assert.equal(ctx.canonicalProjectType({type:'أخرى',customType:'مقترحات'}),'أفكار ومقترحات');
   assert.equal(ctx.canonicalProjectType({type:'أخرى',customType:'أفكار'}),'أفكار ومقترحات');
   assert.equal(ctx.canonicalProjectType({type:'معارض'}),'معارض');
+  // Explicit saved type wins over name/status inference (المعارض in the name must not override مماشي).
+  assert.equal(ctx.canonicalProjectType({name:'تصميم أولي لمشروع تشجير شارع الوزارات -المعارض',type:'مماشي',overallStatus:'مكتمل'}),'مماشي');
+  assert.equal(ctx.projectTypeLabel({name:'تصميم أولي لمشروع تشجير شارع الوزارات -المعارض',type:'مماشي'}),'مماشي');
+  assert.equal(ctx.canonicalProjectType({name:'مبادرة معرض الأفكار',type:'حدائق ومتنزهات',overallStatus:'فكرة مبدئية'}),'حدائق ومتنزهات');
+  assert.equal(ctx.canonicalProjectType({name:'مشروع المعارض',type:'ممشى'}),'مماشي');
+  // Name inference remains only for legacy records with no saved type.
+  assert.equal(ctx.canonicalProjectType({name:'مشروع المعارض'}),'معارض');
   assert.equal(ctx.canonicalProjectType({type:'أخرى',customType:'تصنيف خاص'}),'أخرى');
   assert.equal(ctx.projectTypeLabel({type:'أخرى',customType:'تصنيف خاص'}),'أخرى — تصنيف خاص');
   for(const marker of ["['gardens','حدائق ومتنزهات']","['walkways','مماشي']","['buildings','مباني ومرافق']","['ideasProposals','أفكار ومقترحات']","['exhibitions','معارض']","['initiatives','مبادرات']","['other','أخرى']",'exhibitions:'])assert(html.includes(marker),marker);

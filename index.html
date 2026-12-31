@@ -3605,6 +3605,9 @@ function attPeriodLabel(mode,dates){return mode==='week'?`الأسبوع ${dates
 function attArabicName(name){
   return String(name||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
 }
+function attIsDuplicateTurki(u){
+  return attArabicName(String(u?.name||'').replace(/^م\s*[.．]\s*/,''))==='تركي بن خلفان بن ناصر اليحيائي';
+}
 function attIsTurki(u){
   return u?.username===ADMIN.user||attArabicName(String(u?.name||'').replace(/^م\s*[.．]\s*/,''))==='تركي بن خلفان اليحيائي';
 }
@@ -3614,7 +3617,7 @@ function attExcludedAdmin(u){
   return [/^يحيي(?: .*)? الغداني$/, /^محمد(?: .*)? الراشدي$/, /^تركي(?: .*)? اليحيائي$/, /^وليد(?: .*)? الجهوري$/].some(rx=>rx.test(name));
 }
 function attStaff(){
-  const staff=state.users.filter(u=>u.role!=='admin'&&u.username&&u.active!==false)
+  const staff=state.users.filter(u=>u.role!=='admin'&&u.username&&u.active!==false&&!attIsDuplicateTurki(u))
     .map(u=>({username:u.username,name:u.name||u.username,dept:u.dept||'administration',jobTitle:u.jobTitle||''}))
     .filter(u=>attIsTurki(u)||!attExcludedAdmin(u));
   const turki=staff.find(attIsTurki);
@@ -3626,7 +3629,7 @@ function attStaff(){
   return staff.sort((a,b)=>a.name.localeCompare(b.name,'ar'));
 }
 function attRoster(doc){
-  const roster=(doc?.roster||[]).filter(u=>attIsTurki(u)||!attExcludedAdmin(u)).map(u=>({...u}));
+  const roster=(doc?.roster||[]).filter(u=>!attIsDuplicateTurki(u)&&(attIsTurki(u)||!attExcludedAdmin(u))).map(u=>({...u}));
   const currentStaff=attStaff(),currentYusuf=currentStaff.find(u=>/^يوسف .*عيسي .*السيابي$/.test(attArabicName(u.name)));
   const index=roster.findIndex(u=>/^يوسف .*عيسي .*السيابي$/.test(attArabicName(u.name)));
   if(index>=0)roster[index].dept='administration';

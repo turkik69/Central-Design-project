@@ -10,6 +10,7 @@ const ast=parse(script,{ecmaVersion:'latest',sourceType:'module'});
 const names=['presentationRuntime','projectPresentationHTML','projectPosterHTML','canSelectDeptEngineers','mergeDeptEngineers','canEditDept','canEvaluate','deptCard','projectHasMe','projectAssignmentsHTML','reportEsc','sectionEngineerUsernames','saveProject'];
 const funcs=ast.body.filter(n=>n.type==='FunctionDeclaration'&&names.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n');
 const ctx={console,Date,LOGO_DARK:'',RATE_FIELDS:[],ratingAvg:()=>0,canViewEval:()=>false,dmy:x=>x,deliveryBadge:()=>'',HEAD_TITLES:{architectural:'رئيس القسم المعماري',structural:'رئيس القسم الإنشائي',services:'رئيس قسم تصميم الخدمات'},DEPT_AR:{architectural:'المعماري',structural:'الإنشائي',services:'الخدمات'},DEPT_MAP:[['architectural'],['structural'],['services']],state:{appUser:{username:'head',jobTitle:'رئيس القسم المعماري'},users:[{username:'other',name:'مهندس إنشائي',jobTitle:'مهندس إنشائي',dept:'structural',role:'engineer'}]}};
+ctx.assignableStaff=(dept)=>ctx.state.users.filter(u=>dept==='all'||u.dept===dept);
 vm.createContext(ctx);vm.runInContext(funcs,ctx);
 async function main(){
   const original={engineers:[{username:'old',name:'السابق'}],engineer:'السابق',engineerUsername:'old',status:'مكتمل',startDate:'2026-10-01',endDate:'2026-10-02',actualDate:'2026-10-02',notes:'محفوظ',eval:{quality:5},endDateApproval:'pending',unknown:{keep:true}};
@@ -52,6 +53,10 @@ async function main(){
   // Periodic reports: detailed/summary choice wired to preview, slides and Excel.
   for(const marker of ['data-rep-display="detailed"','data-rep-display="summary"','displayMode:selDisplayMode','function reportDisplayMode(options)','reportProjectPortfolio(d,options)','rep-group-chip','REPORT_GROUP_ICONS','rep-choice-grid'])assert(html.includes(marker),marker);
   assert(html.includes("reportDisplayMode(options)==='detailed'"));
+  // Organized KPI page and canonical 16:9 exports with embedded building background.
+  for(const marker of ['kpi-control-panel','kpi-choice-grid','kpiOrganizedStyles','width:1280px;height:720px','const format=[320,180]','@page{size:320mm 180mm;margin:0}','@page Section1{size:13.333in 7.5in landscape;margin:0','prepareExportPage','setExcelPrintSetup','slide-content','captureSlideImage','writeExcelFile','downloadDocxSlides'])assert(html.includes(marker),marker);
+  assert(!html.includes('muscat-building-faint.svg'));assert(!html.includes('muscat-building-watermark.svg'));
+  assert(html.includes('url("${BG_BUILDING}")'));assert(!html.includes("page.style.width=page.classList.contains('kpi-poster-page')?'1430px':'1120px'"));
   const card=ctx.deptCard('الإنشائي','structural',original);
   assert(!html.includes('act-assign'));assert(!html.includes('function openProjectAssignment'));
   const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});

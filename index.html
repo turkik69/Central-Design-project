@@ -1717,11 +1717,9 @@ function completedReportSummary(d){
       <div><small>03</small><strong>${d.workCount}</strong><span>أعمال إدارية مكتملة</span></div>
     </div><div class="pr-exec-story"><div><b>نطاق التقرير</b><p>الأعمال المكتملة خلال الفترة وفق تاريخ آخر تسليم فعلي للمشروع أو تاريخ إكمال العمل الإداري، دون احتساب المواعيد المتوقعة.</p></div></div></section>`;
 }
-function completedReportSections(d){
-  return `<section class="pr-section"><div class="pr-title"><span>01</span><h2>المشاريع والمقترحات والأفكار المكتملة · ${d.completedCount}</h2></div>
-    ${d.projects.length?completedReportTable(d.projects):'<p class="rp-empty">لا توجد مشاريع منجزة ذات تاريخ فعلي ضمن الفترة.</p>'}</section>
-    <section class="pr-section"><div class="pr-title"><span>02</span><h2>الأعمال الإدارية المكتملة · ${d.workCount}</h2></div>
-    ${d.workCount?reportAdministrativeSection(d,d.administrative.items):'<p class="rp-empty">لا توجد أعمال إدارية مكتملة ضمن الفترة.</p>'}</section>`;
+function completedReportSections(d,options=null){
+  return `${reportSectionAllowed('all','projects',options)?`<section class="pr-section"><div class="pr-title"><span>01</span><h2>المشاريع والمقترحات والأفكار المكتملة · ${d.completedCount}</h2></div>${d.projects.length?completedReportTable(d.projects):'<p class="rp-empty">لا توجد مشاريع منجزة ذات تاريخ فعلي ضمن الفترة.</p>'}</section>`:''}
+    ${reportSectionAllowed('all','administrative',options)?`<section class="pr-section"><div class="pr-title"><span>02</span><h2>الأعمال الإدارية المكتملة · ${d.workCount}</h2></div>${d.workCount?reportAdministrativeSection(d,d.administrative.items):'<p class="rp-empty">لا توجد أعمال إدارية مكتملة ضمن الفترة.</p>'}</section>`:''}`;
 }
 function completedReportSlides(kind,key,options=null){
   const d=completedReportData(kind,key,options),pages=[['الملخص التنفيذي',completedReportSummary(d)]];
@@ -5233,11 +5231,18 @@ function reportProjectMetrics(d){
 function reportExecutiveSummary(d,selType,options){
   const esc=reportEsc,projects=reportSectionAllowed(selType,'projects',options),meetings=reportSectionAllowed(selType,'meetings',options),visits=reportSectionAllowed(selType,'visits',options);
   const decisions=d.projects.filter(p=>p.decisionRequired),risks=d.projects.filter(p=>p.riskLevel==='مرتفع');
-  const title=selType==='meetings'?'تقرير الاجتماعات':selType==='visits'?'تقرير الزيارات الميدانية':selType==='administrative'?'تقرير الأعمال الإدارية':selType==='challenges'?'تقرير تحديات الدائرة':selType==='all'?'التقرير الشامل':'تقرير المشاريع';
+  const title=options?'تقرير مخصص للفترة':selType==='meetings'?'تقرير الاجتماعات':selType==='visits'?'تقرير الزيارات الميدانية':selType==='administrative'?'تقرير الأعمال الإدارية':selType==='challenges'?'تقرير تحديات الدائرة':selType==='all'?'التقرير الشامل':'تقرير المشاريع';
   const a=d.administrative,{period,total,completed,active,stopped}=reportProjectMetrics(d);
   const facts=selType==='challenges'?[[d.challenges.total,'تحديات قائمة'],[d.challenges.byImpact['مرتفع'],'مرتفعة التأثير'],[d.challenges.byImpact['متوسط'],'متوسطة التأثير'],[d.challenges.byImpact['منخفض'],'منخفضة التأثير']]:selType==='administrative'?[[a.total,'أعمال إدارية'],[a.done,'مكتملة'],[a.wip,'قيد التنفيذ']]:projects?[[total,`مشروع خلال ${period}`],[completed,'مشاريع منجزة'],[active,'جاري العمل عليها'],...(stopped?[[stopped,'متوقفة أو ملغاة']]:[])]:meetings?[[d.meetings.length,'اجتماعات موثقة'],[new Set(d.meetings.map(x=>x.deptLabel).filter(Boolean)).size,'أقسام مشاركة']]:[[d.visits.length,'زيارات موثقة'],[new Set(d.visits.map(x=>x.deptLabel).filter(Boolean)).size,'أقسام مشاركة']];
+  const outputFacts=options?[
+    ...(projects?[[total,'مشروع خلال الفترة'],[completed,'مشاريع منجزة'],[active,'جاري العمل عليها']]:[]),
+    ...(reportSectionAllowed(selType,'meetings',options)?[[d.meetings.length,'اجتماعات']]:[]),
+    ...(reportSectionAllowed(selType,'visits',options)?[[d.visits.length,'زيارات ميدانية']]:[]),
+    ...(reportSectionAllowed(selType,'administrative',options)?[[a.total,'أعمال إدارية'],[a.done,'مكتملة']]:[]),
+    ...(reportSectionAllowed(selType,'challenges',options)?[[d.challenges.total,'تحديات قائمة']]:[])
+  ]:facts;
   const note=projects?`<div><b>أولويات المتابعة</b><p>${d.challenges.open} تحديات قائمة · ${risks.length} مشاريع ذات تحديات مرتفعة · ${decisions.length} مشاريع لها قرار مطلوب.</p></div>`:'';
-  return `<div class="pr-report-identity"><span>${REPORT_ORGANIZATION}</span><h2>الملخص التنفيذي</h2></div><header class="pr-exec-head"><div class="pr-exec-copy"><h1>${title}</h1><p>${selType==='challenges'?'سجل تحديات الدائرة العام':`${esc(d.label)} <span>·</span> ${esc(d.from)} إلى ${esc(d.to)}`}</p></div>${reportBrandLogo()}</header><section class="pr-exec"><div class="pr-exec-facts">${facts.map(([n,label],i)=>`<div><small>0${i+1}</small><strong>${n}</strong><span>${label}</span></div>`).join('')}${selType==='all'?`<div><small>04</small><strong>${a.total}</strong><span>أعمال إدارية · ${a.done} مكتمل</span></div>`:''}</div><div class="pr-exec-story"><div><b>نطاق التقرير</b><p>${projects?`يعرض المشاريع التي لها بداية أو نهاية أو موعد عمل خلال الفترة، مع تسليمات الأقسام المسجلة بتاريخها الفعلي.`:meetings?'يعرض الاجتماعات المسجلة خلال الفترة مرتبة زمنياً مع الغرض والمحضر والمشاركين.':selType==='administrative'?'يعرض أعمال التنسيق الموثقة والمهام اليومية المسجلة خلال الفترة مع حالتها.':selType==='challenges'?'يعرض جميع تحديات الدائرة بعناوينها وأنواعها وأعدادها وتصنيفات تأثيرها.':'يعرض الزيارات الميدانية المسجلة خلال الفترة، بمواقعها وأغراضها وملاحظاتها.'}</p></div>${note}</div></section>`;
+  return `<div class="pr-report-identity"><span>${REPORT_ORGANIZATION}</span><h2>الملخص التنفيذي</h2></div><header class="pr-exec-head"><div class="pr-exec-copy"><h1>${title}</h1><p>${selType==='challenges'?'سجل تحديات الدائرة العام':`${esc(d.label)} <span>·</span> ${esc(d.from)} إلى ${esc(d.to)}`}</p></div>${reportBrandLogo()}</header><section class="pr-exec"><div class="pr-exec-facts">${outputFacts.map(([n,label],i)=>`<div><small>0${i+1}</small><strong>${n}</strong><span>${label}</span></div>`).join('')}${selType==='all'&&!options?`<div><small>04</small><strong>${a.total}</strong><span>أعمال إدارية · ${a.done} مكتمل</span></div>`:''}</div><div class="pr-exec-story"><div><b>نطاق التقرير</b><p>${projects?`يعرض المشاريع التي لها بداية أو نهاية أو موعد عمل خلال الفترة، مع تسليمات الأقسام المسجلة بتاريخها الفعلي.`:meetings?'يعرض الاجتماعات المسجلة خلال الفترة مرتبة زمنياً مع الغرض والمحضر والمشاركين.':selType==='administrative'?'يعرض أعمال التنسيق الموثقة والمهام اليومية المسجلة خلال الفترة مع حالتها.':selType==='challenges'?'يعرض جميع تحديات الدائرة بعناوينها وأنواعها وأعدادها وتصنيفات تأثيرها.':'يعرض الزيارات الميدانية المسجلة خلال الفترة، بمواقعها وأغراضها وملاحظاتها.'}</p></div>${note}</div></section>`;
 }
 function reportActivityCard(item,kind){
   const esc=reportEsc,meeting=kind==='meetings',title=meeting?item.title||'اجتماع':item.location||'زيارة ميدانية';
@@ -5291,7 +5296,7 @@ function reportAdministrativeSection(d,entries=d.administrative.items,page=0,pag
 function buildReportHTML(selType,periodKind,periodKey,description='all',options=null){
   if(description==='completed'){
     const d=completedReportData(periodKind,periodKey,options);
-    return `<div class="period-report">${completedReportSummary(d)}${completedReportSections(d)}<footer class="pr-foot">تاريخ استخراج التقرير: ${reportEsc(reportToday())} · الإنجازات المؤرخة فقط.</footer></div>`;
+    return `<div class="period-report">${completedReportSummary(d)}${completedReportSections(d,options)}<footer class="pr-foot">تاريخ استخراج التقرير: ${reportEsc(reportToday())} · الإنجازات المؤرخة فقط.</footer></div>`;
   }
   const d=reportScopedData(periodKind,periodKey,options),esc=reportEsc;
   let out=`<div class="period-report">${reportExecutiveSummary(d,selType,options)}`;

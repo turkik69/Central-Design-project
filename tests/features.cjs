@@ -64,6 +64,8 @@ async function main(){
   assert.equal(ctx.projectTypeLabel({type:'أخرى',customType:'تصنيف خاص'}),'أخرى — تصنيف خاص');
   for(const marker of ["['gardens','حدائق ومتنزهات']","['walkways','مماشي']","['buildings','مباني ومرافق']","['ideasProposals','أفكار ومقترحات']","['exhibitions','معارض']","['initiatives','مبادرات']","['other','أخرى']",'exhibitions:'])assert(html.includes(marker),marker);
   assert(!html.includes("['opinions','الآراء الفنية']"));
+  // Requesting entities include every Muscat Municipality directorate.
+  for(const entity of ['مكتب الرئيس','المديرية العامة للشؤون الفنية','المديرية العامة للمشاريع','المديرية العامة للتشجير والمتنزهات','المديرية العامة للاستثمار والتطوير الاقتصادي','المديرية العامة لتقنية المعلومات','المديرية العامة لتطوير الخدمات','المديرية العامة لمسح الكميات والعقود','المديرية العامة للشؤون الإدارية والمالية','المديرية العامة للشؤون المالية','المديرية العامة للموارد البشرية','المديرية العامة للنقليات','المديرية العامة لبلدية مسقط بمطرح الكبرى','المديرية العامة لبلدية مسقط ببوشر','المديرية العامة لبلدية مسقط بالسيب','المديرية العامة لبلدية مسقط بالعامرات','المديرية العامة لبلدية مسقط بقريات'])assert(html.includes(`'${entity}'`),entity);
   // Periodic reports: detailed/summary choice wired to preview, slides and Excel.
   for(const marker of ['data-rep-display="detailed"','data-rep-display="summary"','displayMode:selDisplayMode','function reportDisplayMode(options)','reportProjectPortfolio(d,options)','rep-group-chip','REPORT_GROUP_ICONS','rep-choice-grid'])assert(html.includes(marker),marker);
   assert(html.includes("reportDisplayMode(options)==='detailed'"));

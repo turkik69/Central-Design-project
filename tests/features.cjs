@@ -104,6 +104,44 @@ async function main(){
   for(const marker of ['kpi-control-panel','kpi-choice-grid','kpiOrganizedStyles','width:1280px;height:720px','const format=[320,180]','@page{size:320mm 180mm;margin:0}','@page Section1{size:13.333in 7.5in landscape;margin:0','prepareExportPage','setExcelPrintSetup','slide-content','captureSlideImage','writeExcelFile','downloadDocxSlides'])assert(html.includes(marker),marker);
   assert(!html.includes('muscat-building-faint.svg'));assert(!html.includes('muscat-building-watermark.svg'));
   assert(html.includes('url("${BG_BUILDING}")'));assert(!html.includes("page.style.width=page.classList.contains('kpi-poster-page')?'1430px':'1120px'"));
+
+  // One-page indicators template + vibrant consistent colors.
+  for(const marker of ['قالب «صفحة مؤشرات واحدة»','onePageHTML','onePageControlsHTML','bindOnePageControls','centralOnePageSettings','deckPng','REPORT_CATEGORY_COLORS','vibrantReportStyles','one-page-indicators-20270101'])assert(html.includes(marker),marker);
+  {
+    const projects=[
+      {name:'حديقة مكتملة تجريبية',type:'حدائق ومتنزهات',requestingEntity:'بوشر',overallStatus:'مكتمل'},
+      {name:'ممشى قيد العمل تجريبي',type:'مماشي',requestingEntity:'السيب',overallStatus:'قيد العمل'},
+      {name:'معرض قيد العمل تجريبي',type:'معارض',requestingEntity:'بوشر',overallStatus:'قيد العمل'}];
+    const dataFor=(kind,key)=>({kind,key,label:key==='2026'?'عام 2026':'عام 2027',from:key+'-01-01',to:key+'-12-31',statusFilter:'all',
+      projects:key==='2026'?projects.slice(0,1):projects,meetings:[{}],visits:[{},{}],
+      byDept:[{label:'القسم المعماري',done:2,planned:1},{label:'القسم الإنشائي',done:1,planned:1},{label:'قسم تصميم الخدمات',done:3,planned:0}],
+      administrative:{total:5,done:3,wip:2},challenges:{open:2,byImpact:{'مرتفع':1}}});
+    const opCtx={console,Date,localStorage:{_:{},getItem(k){return this._[k]||null;},setItem(k,v){this._[k]=v;}},
+      PROJECT_TYPES:['حدائق ومتنزهات','مماشي','مباني ومرافق','أفكار ومقترحات','معارض','مبادرات','أخرى'],
+      REPORT_PROJECT_GROUPS:[['gardens']],REPORT_ORGANIZATION:'بلدية مسقط - دائرة التصميم المركزي',BG_BUILDING:'',
+      reportEsc:x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),
+      normalizeReportStatusFilter:v=>['active','completed'].includes(v)?v:'all',
+      reportStatusFilterLabel:v=>({all:'الكل',active:'قيد العمل',completed:'مكتمل'})[v]||'الكل',
+      reportScopedData:(kind,key,opts)=>({...dataFor(kind,key),statusFilter:opts.statusFilter}),
+      reportProjectMetrics:d=>({total:d.projects.length,completed:d.projects.filter(p=>p.overallStatus==='مكتمل').length,active:d.projects.filter(p=>p.overallStatus!=='مكتمل').length,stopped:0}),
+      reportPeriodSpec:(kind,key)=>({label:key==='2026'?'عام 2026':'عام 2027'}),
+      canonicalProjectType:p=>p.type,isEffectivelyDone:p=>p.overallStatus==='مكتمل',projectIsStopped:()=>false,
+      reportBriefText:(v,n)=>String(v).slice(0,n),reportBrandLogo:()=>'',reportToday:()=>'2027-01-01'};
+    vm.createContext(opCtx);
+    const opNames=['vibrantReportStyles','onePageSettings','saveOnePageSettings','previousPeriodKey','onePageMetrics','onePageDelta','onePageBars','onePageHTML','onePageStyles'];
+    const opConsts=script.slice(script.indexOf('const REPORT_CATEGORY_COLORS='),script.indexOf('function vibrantReportStyles'));
+    vm.runInContext(opConsts.replace('const REPORT_CATEGORY_COLORS=','globalThis.REPORT_CATEGORY_COLORS=').replace('const REPORT_STATUS_COLORS=','globalThis.REPORT_STATUS_COLORS='),opCtx);
+    vm.runInContext("globalThis.ONE_PAGE_SECTIONS=[['cards'],['types'],['entities'],['highlights'],['departments'],['bottom']];",opCtx);
+    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&opNames.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),opCtx);
+    assert.equal(opCtx.previousPeriodKey('year','2027'),'2026');
+    assert.equal(opCtx.previousPeriodKey('quarter','2027-Q1'),'2026-Q4');
+    assert.equal(opCtx.previousPeriodKey('month','2027-01'),'2026-12');
+    const page=opCtx.onePageHTML('year','2027','all',null);
+    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','الحالة المراد عرضها','إجمالي المشاريع','نسبة الإنجاز','توزيع التصنيفات السبعة','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','عن الفترة السابقة','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
+    const hidden=opCtx.onePageHTML('year','2027','completed',{sections:{cards:true,types:false,entities:true,highlights:true,departments:true,bottom:true},highlightCount:3,title:'عنواني',note:'ملاحظتي'});
+    assert(hidden.includes('عنواني')&&hidden.includes('ملاحظتي')&&!hidden.includes('توزيع التصنيفات السبعة'));
+    assert(opCtx.onePageStyles().includes('.op-card'));
+  }
   const card=ctx.deptCard('الإنشائي','structural',original);
   assert(!html.includes('act-assign'));assert(!html.includes('function openProjectAssignment'));
   const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});

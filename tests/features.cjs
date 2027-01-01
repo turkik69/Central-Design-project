@@ -100,10 +100,11 @@ async function main(){
   // Filled slides: consecutive categories/sections share a slide instead of near-empty pages.
   assert(html.includes('beautiful-project-cards-20270101'));
   assert(!html.includes("'المشاريع · '+group.title"),'projects word not repeated per category');
-  assert(html.includes('REPORT_CATEGORY_TINTS')&&html.includes('linear-gradient(120deg,#ffffff,${tint})'),'beautiful category project cards');
+  assert(html.includes('rows-with-indicators-20270101')&&html.includes('نسبة ${reportEsc(group.title)} من مشاريع الفترة')&&html.includes('reportCategoryHead'),'rows with indicators: counter circle + percentage bar');
   {
     const packCtx={console,reportEsc:x=>String(x),reportGroupIcon:()=>'',
       reportProjectCards:projects=>projects.map(p=>'<article>'+p.name+'</article>').join(''),
+      reportCategoryHead:(group,statusLabel,total,grandTotal,suffix)=>'<h3>'+group.title+' '+statusLabel+(suffix?' '+suffix:'')+'</h3>',
       reportNameList:(group,columns,total,statusLabel,suffix)=>'<section>'+group.title+' '+statusLabel+(suffix?' '+suffix:'')+':'+group.projects.map(p=>p.name).join(',')+'</section>'};
     vm.createContext(packCtx);
     vm.runInContext('globalThis.REPORT_SLIDE_CAPACITY=588;',packCtx);
@@ -115,7 +116,7 @@ async function main(){
     assert.equal(packed.length,1,'two small detailed categories share one slide');
     assert(packed[0][1].includes('حدائق ومتنزهات')&&packed[0][1].includes('مماشي'));
     packer=packCtx.createReportSlidePacker();
-    packCtx.packDetailedProjectGroups(packer,[mk('حدائق ومتنزهات',7),mk('مماشي',2)],{});
+    packCtx.packDetailedProjectGroups(packer,[mk('حدائق ومتنزهات',9),mk('مماشي',2)],{});
     packed=packer.finish();
     assert.equal(packed.length,2,'detailed remainder fills with next category');
     assert(packed[1][1].includes('تابع')&&packed[1][1].includes('مماشي'));
@@ -125,13 +126,13 @@ async function main(){
     assert.equal(packed.length,1,'two small summary categories share one slide');
     packer=packCtx.createReportSlidePacker();
     packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:mk('حديقة',30).projects}]);
-    assert(packer.finish().length<=2,'summary names pack densely');
+    assert(packer.finish().length<=3,'summary rows fill slides without crowding');
     // Balanced density: 32 completed gardens fill a slide comfortably (roomier rows), next section follows full.
     packer=packCtx.createReportSlidePacker();
     const gardens=Array.from({length:32},(_,i)=>({name:'تصميم حديقة عامة رقم '+(i+1)+' بالحي السكني'}));
     packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:gardens},{group:mk('مماشي',0),statusLabel:'قيد العمل',items:mk('ممشى',6).projects}]);
     packed=packer.finish();
-    assert(packed.length<=2,'32 gardens + next section: full slides, no half-empty pages');
+    assert(packed.length<=3,'32 gardens + next section: full roomy slides, no half-empty pages');
     assert(packed.map(x=>x[1]).join('').includes('مماشي'));
     assert.equal(packed[0][0],'المشاريع','projects word once at slide head');
   }

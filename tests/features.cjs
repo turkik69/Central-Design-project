@@ -68,6 +68,21 @@ async function main(){
   // Name inference remains only for legacy records with no saved type.
   assert.equal(ctx.canonicalProjectType({name:'مشروع المعارض'}),'معارض');
   assert.equal(ctx.canonicalProjectType({type:'أخرى',customType:'تصنيف خاص'}),'أخرى');
+  // «أخرى» is not a real classification: correct it from the project's true nature in its name.
+  assert.equal(ctx.canonicalProjectType({name:'ركن معرض كوميكس',type:'أخرى'}),'معارض');
+  assert.equal(ctx.canonicalProjectType({name:'أركان معارض',type:'أخرى'}),'معارض');
+  assert.equal(ctx.canonicalProjectType({name:'ركن معرض بيت البناء',type:'أخرى'}),'معارض');
+  assert.equal(ctx.canonicalProjectType({name:'حديقة قريات -محيا',type:'أخرى'}),'حدائق ومتنزهات');
+  assert.equal(ctx.canonicalProjectType({name:'ممشى خور القرم',type:'أخرى'}),'مماشي');
+  assert.equal(ctx.canonicalProjectType({name:'مبنى مركز الخدمات',type:'أخرى'}),'مباني ومرافق');
+  assert.equal(ctx.canonicalProjectType({name:'مبادرة تشجير الأحياء',type:'أخرى'}),'مبادرات');
+  assert.equal(ctx.canonicalProjectType({name:'مقترح حديقة هبطه العيد',type:'أخرى'}),'حدائق ومتنزهات');
+  assert.equal(ctx.canonicalProjectType({name:'فكرة مبدئية',type:'أخرى'}),'أفكار ومقترحات');
+  // Legacy records with no saved type get their true classification from the name too.
+  assert.equal(ctx.canonicalProjectType({name:'حديقة عامة بالحاجر'}),'حدائق ومتنزهات');
+  assert.equal(ctx.canonicalProjectType({name:'مسار مشاة الوادي'}),'مماشي');
+  // A real saved type still wins over the name, even against a garden/exhibition word.
+  assert.equal(ctx.canonicalProjectType({name:'حديقة المعارض',type:'مماشي'}),'مماشي');
   assert.equal(ctx.projectTypeLabel({type:'أخرى',customType:'تصنيف خاص'}),'أخرى — تصنيف خاص');
   for(const marker of ["['gardens','حدائق ومتنزهات']","['walkways','مماشي']","['buildings','مباني ومرافق']","['ideasProposals','أفكار ومقترحات']","['exhibitions','معارض']","['initiatives','مبادرات']","['other','أخرى']",'exhibitions:'])assert(html.includes(marker),marker);
   assert(!html.includes("['opinions','الآراء الفنية']"));

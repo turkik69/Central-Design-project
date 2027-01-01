@@ -106,7 +106,10 @@ async function main(){
   assert(html.includes('url("${BG_BUILDING}")'));assert(!html.includes("page.style.width=page.classList.contains('kpi-poster-page')?'1430px':'1120px'"));
 
   // One-page indicators template + vibrant consistent colors.
-  for(const marker of ['قالب «صفحة مؤشرات واحدة»','onePageHTML','onePageControlsHTML','bindOnePageControls','centralOnePageSettings','deckPng','REPORT_CATEGORY_COLORS','vibrantReportStyles','one-page-indicators-20270101'])assert(html.includes(marker),marker);
+  for(const marker of ['صفحة مؤشرات واحدة — ملخص تنفيذي','شرائح مؤشرات تفصيلية — عرض تقديمي','جدول مؤشرات قابل للتحليل — بيانات Excel','طريقة استخراج المؤشرات','صيغة الملف','data-kpi-method','kpiExtractControlsHTML','centralKpiExtractMethod','عام محدد','العام المراد استخراج مؤشراته','نصف عام محدد','onePageHTML','onePageControlsHTML','bindOnePageControls','deckPng','REPORT_CATEGORY_COLORS','vibrantReportStyles','kpi-extract-method-20270101'])assert(html.includes(marker),marker);
+  // No one-page element customization, no forced current year.
+  for(const gone of ['data-op-section','data-op-count','data-op-title','data-op-note','centralOnePageSettings','العام الحالي','النصف الحالي','السنة الحالية'])assert(!html.includes(gone),gone);
+  assert(html.includes('عناصر اللوحة'));
   {
     const projects=[
       {name:'حديقة مكتملة تجريبية',type:'حدائق ومتنزهات',requestingEntity:'بوشر',overallStatus:'مكتمل'},
@@ -138,9 +141,22 @@ async function main(){
     assert.equal(opCtx.previousPeriodKey('month','2027-01'),'2026-12');
     const page=opCtx.onePageHTML('year','2027','all',null);
     for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','الحالة المراد عرضها','إجمالي المشاريع','نسبة الإنجاز','توزيع التصنيفات السبعة','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','عن الفترة السابقة','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
-    const hidden=opCtx.onePageHTML('year','2027','completed',{sections:{cards:true,types:false,entities:true,highlights:true,departments:true,bottom:true},highlightCount:3,title:'عنواني',note:'ملاحظتي'});
-    assert(hidden.includes('عنواني')&&hidden.includes('ملاحظتي')&&!hidden.includes('توزيع التصنيفات السبعة'));
+    // Fixed template: settings always show every section.
+    const fixed=opCtx.onePageSettings();
+    assert(Object.values(fixed.sections).every(Boolean)&&fixed.highlightCount===5&&!fixed.title&&!fixed.note);
+    const page2026=opCtx.onePageHTML('year','2026','all',null);
+    assert(page2026.includes('عام 2026')&&page2026.includes('توزيع التصنيفات السبعة'));
     assert(opCtx.onePageStyles().includes('.op-card'));
+  }
+  {
+    // Free year choice: kpiRange honours the chosen year/half, comparison follows it.
+    const rangeCtx={console,Date,MONTH_NAMES:[],kpiMonth:'2027-01',kpiHalf:2,reportToday:()=>'2027-01-01'};
+    vm.createContext(rangeCtx);
+    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&['kpiRange','previousPeriodKey'].includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),rangeCtx);
+    assert.equal(rangeCtx.kpiRange('year',2026).label,'عام 2026');
+    assert.equal(rangeCtx.kpiRange('year',2027).label,'عام 2027');
+    assert.equal(rangeCtx.kpiRange('half',2026).label,'النصف الثاني من عام 2026');
+    assert.equal(rangeCtx.previousPeriodKey('year','2026'),'2025');
   }
   const card=ctx.deptCard('الإنشائي','structural',original);
   assert(!html.includes('act-assign'));assert(!html.includes('function openProjectAssignment'));

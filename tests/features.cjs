@@ -98,7 +98,8 @@ async function main(){
   assert(!html.includes("reportProjectCards(active,d)"));
   assert(html.includes("كل المشاريع — مكتملة وقيد العمل — بأسمائها مجمعة"));
   // Filled slides: consecutive categories/sections share a slide instead of near-empty pages.
-  assert(html.includes('dense-filled-slides-20270101'));
+  assert(html.includes('balanced-filled-slides-20270101'));
+  assert(!html.includes("'المشاريع · '+group.title"),'projects word not repeated per category');
   {
     const packCtx={console,reportEsc:x=>String(x),reportGroupIcon:()=>'',
       reportProjectCards:projects=>projects.map(p=>'<article>'+p.name+'</article>').join(''),
@@ -124,13 +125,14 @@ async function main(){
     packer=packCtx.createReportSlidePacker();
     packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:mk('حديقة',30).projects}]);
     assert(packer.finish().length<=2,'summary names pack densely');
-    // Density: 32 completed gardens (Turki's screenshot) fit one full slide, then next section fills it.
+    // Balanced density: 32 completed gardens fill a slide comfortably (roomier rows), next section follows full.
     packer=packCtx.createReportSlidePacker();
     const gardens=Array.from({length:32},(_,i)=>({name:'تصميم حديقة عامة رقم '+(i+1)+' بالحي السكني'}));
     packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:gardens},{group:mk('مماشي',0),statusLabel:'قيد العمل',items:mk('ممشى',6).projects}]);
     packed=packer.finish();
-    assert.equal(packed.length,1,'32 gardens + next section fill one slide, no half-empty pages');
-    assert(packed[0][1].includes('مماشي'));
+    assert(packed.length<=2,'32 gardens + next section: full slides, no half-empty pages');
+    assert(packed.map(x=>x[1]).join('').includes('مماشي'));
+    assert.equal(packed[0][0],'المشاريع','projects word once at slide head');
   }
   // Status display choice (الكل / قيد العمل / مكتمل) in reports + KPI, persisted, wired to data/exports.
   for(const marker of ['id="repStatusFilter"','id="kpiStatusFilter"','الحالة المراد عرضها','centralReportStatusFilter','statusFilter:selStatusFilter','function applyReportStatusFilter(data,filter)','function projectMatchesReportStatus(project,filter)','setReportStatusFilter(sf.value)','selStatusFilter=setReportStatusFilter(e.target.value)'])assert(html.includes(marker),marker);

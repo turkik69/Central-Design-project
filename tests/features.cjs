@@ -98,8 +98,9 @@ async function main(){
   assert(!html.includes("reportProjectCards(active,d)"));
   assert(html.includes("كل المشاريع — مكتملة وقيد العمل — بأسمائها مجمعة"));
   // Filled slides: consecutive categories/sections share a slide instead of near-empty pages.
-  assert(html.includes('balanced-filled-slides-20270101'));
+  assert(html.includes('beautiful-project-cards-20270101'));
   assert(!html.includes("'المشاريع · '+group.title"),'projects word not repeated per category');
+  assert(html.includes('REPORT_CATEGORY_TINTS')&&html.includes('linear-gradient(120deg,#ffffff,${tint})'),'beautiful category project cards');
   {
     const packCtx={console,reportEsc:x=>String(x),reportGroupIcon:()=>'',
       reportProjectCards:projects=>projects.map(p=>'<article>'+p.name+'</article>').join(''),
@@ -167,7 +168,7 @@ async function main(){
   assert(html.includes('url("${BG_BUILDING}")'));assert(!html.includes("page.style.width=page.classList.contains('kpi-poster-page')?'1430px':'1120px'"));
 
   // One-page indicators template + vibrant consistent colors.
-  for(const marker of ['صفحة مؤشرات واحدة — ملخص تنفيذي','شرائح مؤشرات تفصيلية — عرض تقديمي','جدول مؤشرات قابل للتحليل — بيانات Excel','طريقة استخراج المؤشرات','صيغة الملف','data-kpi-method','kpiExtractControlsHTML','centralKpiExtractMethod','عام محدد','العام المراد استخراج مؤشراته','نصف عام محدد','onePageHTML','onePageControlsHTML','bindOnePageControls','deckPng','REPORT_CATEGORY_COLORS','vibrantReportStyles','summary-all-statuses-20270101','function reportStatusNameGroups(projects)','function reportNameList(group','معاينة النمط','slidesPatternPreviewHTML','kpiExcelPreviewHTML','fitPatternPreviews','data-pattern-preview'])assert(html.includes(marker),marker);
+  for(const marker of ['صفحة مؤشرات واحدة — ملخص تنفيذي','شرائح مؤشرات تفصيلية — عرض تقديمي','جدول مؤشرات قابل للتحليل — بيانات Excel','طريقة استخراج المؤشرات','صيغة الملف','data-kpi-method','kpiExtractControlsHTML','centralKpiExtractMethod','عام محدد','العام المراد استخراج مؤشراته','نصف عام محدد','onePageHTML','onePageControlsHTML','bindOnePageControls','deckPng','REPORT_CATEGORY_TINTS','vibrantReportStyles','summary-all-statuses-20270101','function reportStatusNameGroups(projects)','function reportNameList(group','معاينة النمط','slidesPatternPreviewHTML','kpiExcelPreviewHTML','fitPatternPreviews','data-pattern-preview'])assert(html.includes(marker),marker);
   // No one-page element customization, no forced current year.
   for(const gone of ['data-op-section','data-op-count','data-op-title','data-op-note','centralOnePageSettings','العام الحالي','النصف الحالي','السنة الحالية'])assert(!html.includes(gone),gone);
   assert(html.includes('عناصر اللوحة'));

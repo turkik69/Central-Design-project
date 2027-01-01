@@ -97,6 +97,34 @@ async function main(){
   assert(html.includes('reportStatusNameGroups(g.projects)'));
   assert(!html.includes("reportProjectCards(active,d)"));
   assert(html.includes("كل المشاريع — مكتملة وقيد العمل — بأسمائها مجمعة"));
+  // Filled slides: consecutive categories/sections share a slide instead of near-empty pages.
+  assert(html.includes('filled-report-slides-20270101'));
+  {
+    const packCtx={console,reportEsc:x=>String(x),reportGroupIcon:()=>'',
+      reportProjectCards:projects=>projects.map(p=>'<article>'+p.name+'</article>').join(''),
+      reportNameList:(group,columns,total,statusLabel,suffix)=>'<section>'+group.title+' '+statusLabel+(suffix?' '+suffix:'')+':'+group.projects.map(p=>p.name).join(',')+'</section>'};
+    vm.createContext(packCtx);
+    vm.runInContext('globalThis.REPORT_SLIDE_CAPACITY=552;',packCtx);
+    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&['createReportSlidePacker','reportCardHeight','packDetailedProjectGroups','reportNameHeight','packSummaryNameSections'].includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),packCtx);
+    const mk=(title,n)=>({title,key:title,tone:'active',icon:'',projects:Array.from({length:n},(_,i)=>({name:title+' مشروع '+(i+1)}))});
+    let packer=packCtx.createReportSlidePacker();
+    packCtx.packDetailedProjectGroups(packer,[mk('حدائق ومتنزهات',2),mk('مماشي',2)],{});
+    let packed=packer.finish();
+    assert.equal(packed.length,1,'two small detailed categories share one slide');
+    assert(packed[0][1].includes('حدائق ومتنزهات')&&packed[0][1].includes('مماشي'));
+    packer=packCtx.createReportSlidePacker();
+    packCtx.packDetailedProjectGroups(packer,[mk('حدائق ومتنزهات',7),mk('مماشي',2)],{});
+    packed=packer.finish();
+    assert.equal(packed.length,2,'detailed remainder fills with next category');
+    assert(packed[1][1].includes('تابع')&&packed[1][1].includes('مماشي'));
+    packer=packCtx.createReportSlidePacker();
+    packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:mk('حديقة',2).projects},{group:mk('مماشي',0),statusLabel:'مكتملة',items:mk('ممشى',2).projects}]);
+    packed=packer.finish();
+    assert.equal(packed.length,1,'two small summary categories share one slide');
+    packer=packCtx.createReportSlidePacker();
+    packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:mk('حديقة',30).projects}]);
+    assert(packer.finish().length<=2,'summary names pack densely');
+  }
   // Status display choice (الكل / قيد العمل / مكتمل) in reports + KPI, persisted, wired to data/exports.
   for(const marker of ['id="repStatusFilter"','id="kpiStatusFilter"','الحالة المراد عرضها','centralReportStatusFilter','statusFilter:selStatusFilter','function applyReportStatusFilter(data,filter)','function projectMatchesReportStatus(project,filter)','setReportStatusFilter(sf.value)','selStatusFilter=setReportStatusFilter(e.target.value)'])assert(html.includes(marker),marker);
   assert(!html.includes('id="repDescription"'));

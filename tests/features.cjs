@@ -106,7 +106,7 @@ async function main(){
   assert(html.includes('url("${BG_BUILDING}")'));assert(!html.includes("page.style.width=page.classList.contains('kpi-poster-page')?'1430px':'1120px'"));
 
   // One-page indicators template + vibrant consistent colors.
-  for(const marker of ['صفحة مؤشرات واحدة — ملخص تنفيذي','شرائح مؤشرات تفصيلية — عرض تقديمي','جدول مؤشرات قابل للتحليل — بيانات Excel','طريقة استخراج المؤشرات','صيغة الملف','data-kpi-method','kpiExtractControlsHTML','centralKpiExtractMethod','عام محدد','العام المراد استخراج مؤشراته','نصف عام محدد','onePageHTML','onePageControlsHTML','bindOnePageControls','deckPng','REPORT_CATEGORY_COLORS','vibrantReportStyles','kpi-extract-method-20270101'])assert(html.includes(marker),marker);
+  for(const marker of ['صفحة مؤشرات واحدة — ملخص تنفيذي','شرائح مؤشرات تفصيلية — عرض تقديمي','جدول مؤشرات قابل للتحليل — بيانات Excel','طريقة استخراج المؤشرات','صيغة الملف','data-kpi-method','kpiExtractControlsHTML','centralKpiExtractMethod','عام محدد','العام المراد استخراج مؤشراته','نصف عام محدد','onePageHTML','onePageControlsHTML','bindOnePageControls','deckPng','REPORT_CATEGORY_COLORS','vibrantReportStyles','pattern-preview-20270101','معاينة النمط','slidesPatternPreviewHTML','kpiExcelPreviewHTML','fitPatternPreviews','data-pattern-preview'])assert(html.includes(marker),marker);
   // No one-page element customization, no forced current year.
   for(const gone of ['data-op-section','data-op-count','data-op-title','data-op-note','centralOnePageSettings','العام الحالي','النصف الحالي','السنة الحالية'])assert(!html.includes(gone),gone);
   assert(html.includes('عناصر اللوحة'));
@@ -147,6 +147,16 @@ async function main(){
     const page2026=opCtx.onePageHTML('year','2026','all',null);
     assert(page2026.includes('عام 2026')&&page2026.includes('توزيع التصنيفات السبعة'));
     assert(opCtx.onePageStyles().includes('.op-card'));
+    // Instant pattern previews for every extraction method.
+    opCtx.slideDeckStyles=()=>'';opCtx.kpiPosterStyles=()=>'';
+    opCtx.kpiVisualModel=()=>({d:{...dataFor('year','2027'),byType:new Map([['حدائق ومتنزهات',1]]),administrative:{total:1,done:1,wip:0,items:[{date:'2027-01-01',title:'عمل تجريبي',status:'done',category:'تنسيق',by:'مهندس'}]},challenges:{open:1,byImpact:{},items:[{title:'تحدٍّ تجريبي',nature:'',category:'',impact:'مرتفع'}]}},
+      trend:[{label:'يناير',done:1,planned:2}],statuses:[['مكتمل',1]],departments:[{label:'القسم المعماري',k:{total:3,done:2,wip:1,completion:67,punctuality:100}}],priorities:[]});
+    opCtx.projectPriorityReasons=()=>[];opCtx.CHALLENGE_NATURE_AR={};opCtx.CHALLENGE_CATEGORY_AR={};
+    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&['patternPreviewStyles','slidesPatternPreviewHTML','kpiExcelPreviewHTML'].includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),opCtx);
+    const slidesPreview=opCtx.slidesPatternPreviewHTML(['<section class="lead-slide">أ</section>','<section class="lead-slide">ب</section>'],'شرائح مؤشرات تفصيلية — عرض تقديمي');
+    assert(slidesPreview.includes('معاينة النمط: شرائح مؤشرات تفصيلية')&&slidesPreview.includes('شريحة 2 من 2')&&slidesPreview.includes('data-thumb-frame'));
+    const excelPreview=opCtx.kpiExcelPreviewHTML(['1','2','3','4','6','7']);
+    for(const marker of ['معاينة النمط: جدول مؤشرات قابل للتحليل','pattern-table','01 / حركة الإنجاز','القسم المعماري','عمل تجريبي','تحدٍّ تجريبي'])assert(excelPreview.includes(marker),marker);
   }
   {
     // Free year choice: kpiRange honours the chosen year/half, comparison follows it.

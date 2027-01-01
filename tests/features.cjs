@@ -83,6 +83,23 @@ async function main(){
   // Editable PPTX: textless background image + visible real text elements (never transparent overlay).
   for(const marker of ['captureSlideImage(page,true)','كل نص في هذه الشريحة عنصر نصي حقيقي','lineSpacingMultiple:item.lineMultiple'])assert(html.includes(marker),marker);
   assert(!html.includes('transparency:100'));
+  // Period lists: current year/period appears once even with many same-year and malformed dates.
+  {
+    const periodCtx={console,Date,state:{projects:[{startDate:'2027-01-01',endDate:'2027-12-31',architectural:{status:'قيد العمل',startDate:'2027-06-01',endDate:'2026-05-01'},structural:{status:'لا يوجد'},services:{status:'لا يوجد'},ideaStages:[{date:'2027-03-01'}],opinionStages:[{date:'2025-02-01'}]}],meetings:[{date:'2027-01-15'}],visits:[{date:'2024-04-01'}],myworks:[{type:'log',date:'2027-02-01'},{type:'log',date:'2027/02/01'},{type:'log',date:'غير مؤرخ'}]},DEPT_MAP:[['architectural'],['structural'],['services']],isCoordinationWork:()=>true,opinionAllRecords:()=>[{date:'2027-01-01'},{date:'2027-11-01'},{date:'2026-01-01'}]};
+    vm.createContext(periodCtx);
+    const periodNames=['ym','reportToday','reportPeriodKey','uniquePeriodKeys','reportPeriodOptions','opinionPeriodOptions'];
+    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&periodNames.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),periodCtx);
+    const years=periodCtx.reportPeriodOptions('year');
+    assert.equal(years.filter(y=>y===String(new Date().getFullYear())).length,1,years.join(','));
+    assert.equal(new Set(years).size,years.length);
+    for(const kind of ['month','quarter','half','year']){
+      const keys=periodCtx.reportPeriodOptions(kind);
+      assert.equal(new Set(keys).size,keys.length,kind+':'+keys.join(','));
+      const opinion=periodCtx.opinionPeriodOptions(kind);
+      assert.equal(new Set(opinion).size,opinion.length,'opinion '+kind);
+    }
+    assert(html.includes('period-dedupe-20270101'));
+  }
   // Organized KPI page and canonical 16:9 exports with embedded building background.
   for(const marker of ['kpi-control-panel','kpi-choice-grid','kpiOrganizedStyles','width:1280px;height:720px','const format=[320,180]','@page{size:320mm 180mm;margin:0}','@page Section1{size:13.333in 7.5in landscape;margin:0','prepareExportPage','setExcelPrintSetup','slide-content','captureSlideImage','writeExcelFile','downloadDocxSlides'])assert(html.includes(marker),marker);
   assert(!html.includes('muscat-building-faint.svg'));assert(!html.includes('muscat-building-watermark.svg'));

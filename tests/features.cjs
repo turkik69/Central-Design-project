@@ -98,13 +98,13 @@ async function main(){
   assert(!html.includes("reportProjectCards(active,d)"));
   assert(html.includes("كل المشاريع — مكتملة وقيد العمل — بأسمائها مجمعة"));
   // Filled slides: consecutive categories/sections share a slide instead of near-empty pages.
-  assert(html.includes('filled-report-slides-20270101'));
+  assert(html.includes('dense-filled-slides-20270101'));
   {
     const packCtx={console,reportEsc:x=>String(x),reportGroupIcon:()=>'',
       reportProjectCards:projects=>projects.map(p=>'<article>'+p.name+'</article>').join(''),
       reportNameList:(group,columns,total,statusLabel,suffix)=>'<section>'+group.title+' '+statusLabel+(suffix?' '+suffix:'')+':'+group.projects.map(p=>p.name).join(',')+'</section>'};
     vm.createContext(packCtx);
-    vm.runInContext('globalThis.REPORT_SLIDE_CAPACITY=552;',packCtx);
+    vm.runInContext('globalThis.REPORT_SLIDE_CAPACITY=588;',packCtx);
     vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&['createReportSlidePacker','reportCardHeight','packDetailedProjectGroups','reportNameHeight','packSummaryNameSections'].includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),packCtx);
     const mk=(title,n)=>({title,key:title,tone:'active',icon:'',projects:Array.from({length:n},(_,i)=>({name:title+' مشروع '+(i+1)}))});
     let packer=packCtx.createReportSlidePacker();
@@ -124,6 +124,13 @@ async function main(){
     packer=packCtx.createReportSlidePacker();
     packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:mk('حديقة',30).projects}]);
     assert(packer.finish().length<=2,'summary names pack densely');
+    // Density: 32 completed gardens (Turki's screenshot) fit one full slide, then next section fills it.
+    packer=packCtx.createReportSlidePacker();
+    const gardens=Array.from({length:32},(_,i)=>({name:'تصميم حديقة عامة رقم '+(i+1)+' بالحي السكني'}));
+    packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:gardens},{group:mk('مماشي',0),statusLabel:'قيد العمل',items:mk('ممشى',6).projects}]);
+    packed=packer.finish();
+    assert.equal(packed.length,1,'32 gardens + next section fill one slide, no half-empty pages');
+    assert(packed[0][1].includes('مماشي'));
   }
   // Status display choice (الكل / قيد العمل / مكتمل) in reports + KPI, persisted, wired to data/exports.
   for(const marker of ['id="repStatusFilter"','id="kpiStatusFilter"','الحالة المراد عرضها','centralReportStatusFilter','statusFilter:selStatusFilter','function applyReportStatusFilter(data,filter)','function projectMatchesReportStatus(project,filter)','setReportStatusFilter(sf.value)','selStatusFilter=setReportStatusFilter(e.target.value)'])assert(html.includes(marker),marker);
@@ -240,11 +247,16 @@ async function main(){
     assert.equal(result.excluded.length,1);
     assert.equal(result.excluded[0].id,'1');
     assert(result.kept.some(p=>p.id==='2'));
-    // Exact normalized name with hamza/ta variants also merges; two detailed same-name do not.
+    // Exact normalized name merges regardless of stage (Turki: شارع الوزارات twice = one).
     const a={id:'5',name:'إنشاء ممشى الوادي',type:'أفكار ومقترحات',overallStatus:'فكرة مبدئية'};
     const b={id:'6',name:'انشاء ممشي الوادي',type:'مماشي',overallStatus:'قيد التصميم'};
     assert.equal(ddCtx.dedupeStageProjects([a,b]).kept.length,1);
-    assert.equal(ddCtx.dedupeStageProjects([detailed,{...detailed,id:'7'}]).kept.length,2);
+    assert.equal(ddCtx.dedupeStageProjects([detailed,{...detailed,id:'7'}]).kept.length,1);
+    const wiz1={id:'8',name:'تشجير شارع الوزارات',type:'حدائق ومتنزهات',overallStatus:'مكتمل'};
+    const wiz2={id:'9',name:'تشجير شارع الوزارات',type:'حدائق ومتنزهات',overallStatus:'قيد التصميم'};
+    assert.equal(ddCtx.dedupeStageProjects([wiz1,wiz2]).kept.length,1,'شارع الوزارات duplicated counts once');
+    assert.equal(ddCtx.dedupeStageProjects([wiz1,{...wiz2,name:'تشجير شارع الوزارات - المرحلة الثانية'}]).kept.length,2,'distinct phase stays');
+    assert.equal(ddCtx.dedupeStageProjects([{...wiz1,projectNo:'101'},{...wiz2,projectNo:'102'}]).kept.length,2,'different explicit numbers stay');
     assert(ddCtx.duplicatesExcludedNote(2).includes('استُبعد 2 سجل مكرر'));
     assert.equal(ddCtx.duplicatesExcludedNote(0),'');
     for(const marker of ['function dedupeStageProjects(projects)','duplicatesExcluded','duplicatesExcludedNote(kpiScopeData()','duplicatesExcludedNote(reportPeriodData(selPeriodKind,selPeriodKey)','project-dedupe-20270101'])assert(html.includes(marker),marker);

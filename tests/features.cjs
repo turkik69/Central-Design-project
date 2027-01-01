@@ -263,6 +263,7 @@ async function main(){
     assert.equal(ddCtx.dedupeStageProjects([{...wiz1,projectNo:'101'},{...wiz2,projectNo:'102'}]).kept.length,2,'different explicit numbers stay');
     assert(ddCtx.duplicatesExcludedNote(2).includes('استُبعد 2 سجل مكرر'));
     assert.equal(ddCtx.duplicatesExcludedNote(0),'');
+    assert(html.includes('big-exec-kpi-cards-20270101'),'big exec/KPI cards marker');
     for(const marker of ['function dedupeStageProjects(projects)','duplicatesExcluded','duplicatesExcludedNote(kpiScopeData()','duplicatesExcludedNote(reportPeriodData(selPeriodKind,selPeriodKey)','project-dedupe-20270101'])assert(html.includes(marker),marker);
   }
   const card=ctx.deptCard('الإنشائي','structural',original);

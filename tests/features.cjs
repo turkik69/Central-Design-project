@@ -140,13 +140,14 @@ async function main(){
     assert.equal(opCtx.previousPeriodKey('quarter','2027-Q1'),'2026-Q4');
     assert.equal(opCtx.previousPeriodKey('month','2027-01'),'2026-12');
     const page=opCtx.onePageHTML('year','2027','all',null);
-    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','الحالة المراد عرضها','إجمالي المشاريع','نسبة الإنجاز','توزيع التصنيفات السبعة','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','عن الفترة السابقة','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
+    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','إجمالي المشاريع','نسبة الإنجاز','توزيع التصنيفات السبعة','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
     // Fixed template: settings always show every section.
     const fixed=opCtx.onePageSettings();
     assert(Object.values(fixed.sections).every(Boolean)&&fixed.highlightCount===5&&!fixed.title&&!fixed.note);
     const page2026=opCtx.onePageHTML('year','2026','all',null);
     assert(page2026.includes('عام 2026')&&page2026.includes('توزيع التصنيفات السبعة'));
     assert(opCtx.onePageStyles().includes('.op-card'));
+    for(const absent of ['الحالة المراد عرضها','المقارنة مع','عن الفترة السابقة','↑','↓'])assert(!page.includes(absent),'one-page must not show '+absent);
     // Instant pattern previews for every extraction method.
     opCtx.slideDeckStyles=()=>'';opCtx.kpiPosterStyles=()=>'';
     opCtx.kpiVisualModel=()=>({d:{...dataFor('year','2027'),byType:new Map([['حدائق ومتنزهات',1]]),administrative:{total:1,done:1,wip:0,items:[{date:'2027-01-01',title:'عمل تجريبي',status:'done',category:'تنسيق',by:'مهندس'}]},challenges:{open:1,byImpact:{},items:[{title:'تحدٍّ تجريبي',nature:'',category:'',impact:'مرتفع'}]}},

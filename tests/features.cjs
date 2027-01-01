@@ -77,6 +77,11 @@ async function main(){
   // Periodic reports: detailed/summary choice wired to preview, slides and Excel.
   for(const marker of ['data-rep-display="detailed"','data-rep-display="summary"','displayMode:selDisplayMode','function reportDisplayMode(options)','reportProjectPortfolio(d,options)','rep-group-chip','REPORT_GROUP_ICONS','rep-choice-grid'])assert(html.includes(marker),marker);
   assert(html.includes("reportDisplayMode(options)==='detailed'"));
+  // Summary generalizes to every status: names-only lists, no detail cards for active projects.
+  assert(html.includes('reportStatusNameGroups(group.projects)'));
+  assert(html.includes('reportStatusNameGroups(g.projects)'));
+  assert(!html.includes("reportProjectCards(active,d)"));
+  assert(html.includes("كل المشاريع — مكتملة وقيد العمل — بأسمائها مجمعة"));
   // Status display choice (الكل / قيد العمل / مكتمل) in reports + KPI, persisted, wired to data/exports.
   for(const marker of ['id="repStatusFilter"','id="kpiStatusFilter"','الحالة المراد عرضها','centralReportStatusFilter','statusFilter:selStatusFilter','function applyReportStatusFilter(data,filter)','function projectMatchesReportStatus(project,filter)','setReportStatusFilter(sf.value)','selStatusFilter=setReportStatusFilter(e.target.value)'])assert(html.includes(marker),marker);
   assert(!html.includes('id="repDescription"'));
@@ -106,7 +111,7 @@ async function main(){
   assert(html.includes('url("${BG_BUILDING}")'));assert(!html.includes("page.style.width=page.classList.contains('kpi-poster-page')?'1430px':'1120px'"));
 
   // One-page indicators template + vibrant consistent colors.
-  for(const marker of ['صفحة مؤشرات واحدة — ملخص تنفيذي','شرائح مؤشرات تفصيلية — عرض تقديمي','جدول مؤشرات قابل للتحليل — بيانات Excel','طريقة استخراج المؤشرات','صيغة الملف','data-kpi-method','kpiExtractControlsHTML','centralKpiExtractMethod','عام محدد','العام المراد استخراج مؤشراته','نصف عام محدد','onePageHTML','onePageControlsHTML','bindOnePageControls','deckPng','REPORT_CATEGORY_COLORS','vibrantReportStyles','pattern-preview-20270101','معاينة النمط','slidesPatternPreviewHTML','kpiExcelPreviewHTML','fitPatternPreviews','data-pattern-preview'])assert(html.includes(marker),marker);
+  for(const marker of ['صفحة مؤشرات واحدة — ملخص تنفيذي','شرائح مؤشرات تفصيلية — عرض تقديمي','جدول مؤشرات قابل للتحليل — بيانات Excel','طريقة استخراج المؤشرات','صيغة الملف','data-kpi-method','kpiExtractControlsHTML','centralKpiExtractMethod','عام محدد','العام المراد استخراج مؤشراته','نصف عام محدد','onePageHTML','onePageControlsHTML','bindOnePageControls','deckPng','REPORT_CATEGORY_COLORS','vibrantReportStyles','summary-all-statuses-20270101','function reportStatusNameGroups(projects)','function reportNameList(group','معاينة النمط','slidesPatternPreviewHTML','kpiExcelPreviewHTML','fitPatternPreviews','data-pattern-preview'])assert(html.includes(marker),marker);
   // No one-page element customization, no forced current year.
   for(const gone of ['data-op-section','data-op-count','data-op-title','data-op-note','centralOnePageSettings','العام الحالي','النصف الحالي','السنة الحالية'])assert(!html.includes(gone),gone);
   assert(html.includes('عناصر اللوحة'));

@@ -92,7 +92,7 @@ async function main(){
   {
     const periodCtx={console,Date,state:{projects:[{startDate:'2027-01-01',endDate:'2027-12-31',architectural:{status:'قيد العمل',startDate:'2027-06-01',endDate:'2026-05-01'},structural:{status:'لا يوجد'},services:{status:'لا يوجد'},ideaStages:[{date:'2027-03-01'}],opinionStages:[{date:'2025-02-01'}]}],meetings:[{date:'2027-01-15'}],visits:[{date:'2024-04-01'}],myworks:[{type:'log',date:'2027-02-01'},{type:'log',date:'2027/02/01'},{type:'log',date:'غير مؤرخ'}]},DEPT_MAP:[['architectural'],['structural'],['services']],isCoordinationWork:()=>true,opinionAllRecords:()=>[{date:'2027-01-01'},{date:'2027-11-01'},{date:'2026-01-01'}]};
     vm.createContext(periodCtx);
-    const periodNames=['ym','reportToday','reportPeriodKey','uniquePeriodKeys','reportPeriodOptions','opinionPeriodOptions'];
+    const periodNames=['ym','reportToday','reportPeriodKey','uniquePeriodKeys','reportPeriodOptions','opinionPeriodOptions','yearOptionsList','yearOptionsHTML'];
     vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&periodNames.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),periodCtx);
     const years=periodCtx.reportPeriodOptions('year');
     assert.equal(years.filter(y=>y===String(new Date().getFullYear())).length,1,years.join(','));
@@ -103,6 +103,10 @@ async function main(){
       const opinion=periodCtx.opinionPeriodOptions(kind);
       assert.equal(new Set(opinion).size,opinion.length,'opinion '+kind);
     }
+    const yearList=periodCtx.yearOptionsList(new Date().getFullYear());
+    assert.equal(yearList.filter(y=>y===new Date().getFullYear()).length,1,yearList.join(','));
+    assert.equal(new Set(yearList).size,yearList.length);
+    assert.equal((periodCtx.yearOptionsHTML(2027,true).match(/عام 2027/g)||[]).length,1);
     assert(html.includes('period-dedupe-20270101'));
   }
   // Organized KPI page and canonical 16:9 exports with embedded building background.
@@ -115,6 +119,9 @@ async function main(){
   // No one-page element customization, no forced current year.
   for(const gone of ['data-op-section','data-op-count','data-op-title','data-op-note','centralOnePageSettings','العام الحالي','النصف الحالي','السنة الحالية'])assert(!html.includes(gone),gone);
   assert(html.includes('عناصر اللوحة'));
+  // Reports page: same extraction-method choice (not forced one-page), synced + combined respects it.
+  for(const marker of ["kpiExtractControlsHTML([...selectedKpis],'rep'","data-kpi-method","setKpiExtractMethod(el.dataset.kpiMethod);fill()","repFmtExcel","repFmtSlides","withKpiRange(repScope()","kpiMethodShortLabel(kpiExtractMethod)","kpiExtractMethod==='onepage'?onePageHTML","report-kpi-method-20270101",'function yearOptionsList','function yearOptionsHTML','yearOptionsHTML(kpiYear,true)','yearOptionsHTML(kpiYear,false)'])assert(html.includes(marker),marker);
+  assert(!html.includes("${onePageControlsHTML('rep')}"));
   {
     const projects=[
       {name:'حديقة مكتملة تجريبية',type:'حدائق ومتنزهات',requestingEntity:'بوشر',overallStatus:'مكتمل'},

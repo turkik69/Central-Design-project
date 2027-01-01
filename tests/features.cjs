@@ -77,6 +77,12 @@ async function main(){
   // Periodic reports: detailed/summary choice wired to preview, slides and Excel.
   for(const marker of ['data-rep-display="detailed"','data-rep-display="summary"','displayMode:selDisplayMode','function reportDisplayMode(options)','reportProjectPortfolio(d,options)','rep-group-chip','REPORT_GROUP_ICONS','rep-choice-grid'])assert(html.includes(marker),marker);
   assert(html.includes("reportDisplayMode(options)==='detailed'"));
+  // Status display choice (الكل / قيد العمل / مكتمل) in reports + KPI, persisted, wired to data/exports.
+  for(const marker of ['id="repStatusFilter"','id="kpiStatusFilter"','الحالة المراد عرضها','centralReportStatusFilter','statusFilter:selStatusFilter','function applyReportStatusFilter(data,filter)','function projectMatchesReportStatus(project,filter)','setReportStatusFilter(sf.value)','selStatusFilter=setReportStatusFilter(e.target.value)'])assert(html.includes(marker),marker);
+  assert(!html.includes('id="repDescription"'));
+  // Editable PPTX: textless background image + visible real text elements (never transparent overlay).
+  for(const marker of ['captureSlideImage(page,true)','كل نص في هذه الشريحة عنصر نصي حقيقي','lineSpacingMultiple:item.lineMultiple'])assert(html.includes(marker),marker);
+  assert(!html.includes('transparency:100'));
   // Organized KPI page and canonical 16:9 exports with embedded building background.
   for(const marker of ['kpi-control-panel','kpi-choice-grid','kpiOrganizedStyles','width:1280px;height:720px','const format=[320,180]','@page{size:320mm 180mm;margin:0}','@page Section1{size:13.333in 7.5in landscape;margin:0','prepareExportPage','setExcelPrintSetup','slide-content','captureSlideImage','writeExcelFile','downloadDocxSlides'])assert(html.includes(marker),marker);
   assert(!html.includes('muscat-building-faint.svg'));assert(!html.includes('muscat-building-watermark.svg'));

@@ -219,11 +219,11 @@ async function main(){
     opCtx.kpiVisualModel=()=>({d:{...dataFor('year','2027'),byType:new Map([['حدائق ومتنزهات',1]]),administrative:{total:1,done:1,wip:0,items:[{date:'2027-01-01',title:'عمل تجريبي',status:'done',category:'تنسيق',by:'مهندس'}]},challenges:{open:1,total:1,byImpact:{},items:[{title:'تحدٍّ تجريبي',nature:'',category:'',impact:'مرتفع'}]}},
       trend:[{label:'يناير',done:1,planned:2}],statuses:[['مكتمل',1]],departments:[{label:'القسم المعماري',k:{total:3,done:2,wip:1,completion:67,punctuality:100}}],priorities:[]});
     opCtx.projectPriorityReasons=()=>[];opCtx.CHALLENGE_NATURE_AR={};opCtx.CHALLENGE_CATEGORY_AR={};
-    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&['patternPreviewStyles','slidesPatternPreviewHTML','kpiExcelPreviewHTML'].includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),opCtx);
+    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&['patternPreviewStyles','slidesPatternPreviewHTML','kpiExcelPreviewHTML','challengeTitleCounts'].includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),opCtx);
     const slidesPreview=opCtx.slidesPatternPreviewHTML(['<section class="lead-slide">أ</section>','<section class="lead-slide">ب</section>'],'شرائح مؤشرات تفصيلية — عرض تقديمي');
     assert(slidesPreview.includes('معاينة النمط: شرائح مؤشرات تفصيلية')&&slidesPreview.includes('شريحة 2 من 2')&&slidesPreview.includes('data-thumb-frame'));
     const excelPreview=opCtx.kpiExcelPreviewHTML(['1','2','3','4','6','7']);
-    for(const marker of ['معاينة النمط: جدول مؤشرات قابل للتحليل','pattern-table','01 / حركة الإنجاز','القسم المعماري','عمل تجريبي'])assert(excelPreview.includes(marker),marker);assert(!excelPreview.includes('تحدٍّ تجريبي'),'challenge details must not appear, count only');
+    for(const marker of ['معاينة النمط: جدول مؤشرات قابل للتحليل','pattern-table','01 / حركة الإنجاز','القسم المعماري','عمل تجريبي'])assert(excelPreview.includes(marker),marker);assert(excelPreview.includes('تحدٍّ تجريبي'),'challenge title must appear');assert(!excelPreview.includes('مرتفع'),'challenge impact details must not appear');
   }
   {
     // Free year choice: kpiRange honours the chosen year/half, comparison follows it.

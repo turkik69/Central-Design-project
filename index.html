@@ -2117,7 +2117,7 @@ function reportSlides(selType,periodKind,periodKey,description='all',options=nul
     else packSummaryNameSections(packer,groups.flatMap(group=>reportStatusNameGroups(group.projects).map(([statusLabel,items])=>({group,statusLabel,items}))));
   }
   if(description==='all'&&reportSectionAllowed(selType,'challenges',options)){
-    packer.add('تحديات قائمة',reportChallengeSection(d),170);
+    packer.add('تحديات قائمة',reportChallengeSection(d),150+challengeTitleCounts(d.challenges.items).length*58);
   }
   if(reportSectionAllowed(selType,'administrative',options)){
     const entries=d.administrative.items,pageSize=7,pages=Math.max(1,Math.ceil(entries.length/pageSize));
@@ -5242,7 +5242,7 @@ function kpiDashboardHTML(selected){
     <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>05 / المتابعة</small><h2>أولويات العمل</h2></div><b class="kd-count">${priorities.length} ${reportProjectWording(priorities.length)}</b></div><div class="kd-priority-list kd-priority-all">${priorities.map(p=>`<div><b>${esc(p.name||'مشروع بلا اسم')}</b><span>${esc(projectPriorityReasons(p).join(' · '))}</span></div>`).join('')||'<p class="rp-empty">لا توجد تحديات أو عوائق أو قرارات مطلوبة لمشاريع الفترة.</p>'}</div></section>
     <section class="kd-panel"><div class="kd-panel-title"><div><small>06 / اكتمال البيانات</small><h2>سجلات المتابعة</h2></div></div><div class="kd-mini"><b>${d.meetings.length}</b><span>اجتماعات خلال الفترة</span></div><div class="kd-mini"><b>${d.visits.length}</b><span>زيارات ميدانية</span></div><div class="kd-mini"><b>${missingDates}</b><span>أعمال جارية بلا موعد متوقع</span></div></section>
     <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>07 / التنسيق والمتابعة</small><h2>الأعمال الإدارية</h2></div><b class="kd-count">${admin.total} عمل</b></div><div class="kd-admin-stats"><div class="kd-mini"><b>${admin.done}</b><span>مكتمل</span></div><div class="kd-mini"><b>${admin.wip}</b><span>قيد التنفيذ</span></div><div class="kd-mini"><b>${admin.logs}</b><span>أعمال موثقة</span></div><div class="kd-mini"><b>${admin.tasks}</b><span>مهام يومية مسجلة</span></div></div><div class="kd-priority-list">${admin.items.slice(0,5).map(w=>`<div><b>${esc(w.title)}</b><span>${esc(w.date)} · ${w.status==='done'?'مكتمل':'قيد التنفيذ'}</span></div>`).join('')||'<p class="rp-empty">لا توجد أعمال إدارية في الفترة المختارة.</p>'}</div></section>
-    <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>08 / تحديات الدائرة</small><h2>تحديات الدائرة</h2></div><b class="kd-count">${challenges.total}</b></div></section></div>
+    <section class="kd-panel kd-wide"><div class="kd-panel-title"><div><small>08 / تحديات الدائرة</small><h2>تحديات الدائرة</h2></div><b class="kd-count">${challenges.total}</b></div><div class="kd-priority-list">${challengeTitleCounts(challenges.items).map(ch=>`<div><b>${esc(ch.title)}</b><span>${ch.count}</span></div>`).join('')||'<p class="rp-empty">لا توجد تحديات مسجلة.</p>'}</div></section></div>
     <p class="kd-footnote">المؤشرات مستندة إلى البيانات المسجلة خلال الفترة المحددة.</p></div>`;
   return renumberSelectedKpiHTML(markup,selected,'dashboard');
 }
@@ -5436,7 +5436,7 @@ function exportKpiExcel(selected){
     if(chosen.has('4'))section('04 / توزيع أنواع المشاريع',['نوع المشروع','العدد'],[...d.byType]);
     if(chosen.has('5'))section('05 / أولويات العمل',['المشروع','التحديات والأسباب'],m.priorities.map(p=>[p.name||'',projectPriorityReasons(p).join(' · ')]));
     if(chosen.has('6'))section('06 / الأعمال الإدارية',['التاريخ','العمل','الحالة','النوع','المسؤول'],d.administrative.items.map(w=>[w.date,w.title,w.status==='done'?'مكتمل':'قيد التنفيذ',w.category||'',w.by||'']));
-    if(chosen.has('7'))section('07 / تحديات الدائرة',['تحديات الدائرة'],[[d.challenges.total]]);
+    if(chosen.has('7'))section('07 / تحديات الدائرة',['عنوان التحدي','العدد'],challengeTitleCounts(d.challenges.items).map(ch=>[ch.title,ch.count]));
     const ws=setExcelPrintSetup(X.utils.aoa_to_sheet(rows)),wb=X.utils.book_new();
     ws['!views']=[{RTL:true}];ws['!cols']=[{wch:47},{wch:38},{wch:24},{wch:24},{wch:24},{wch:20}];
     ws['!rows']=rows.map((row,i)=>({hpt:i<3?30:headingRows.includes(i)?34:25}));
@@ -5479,7 +5479,8 @@ function exportKpiExcel(selected){
     ['التاريخ','العمل','النوع','الحالة','المسؤول','الوصف','ملاحظات'],
     ...kpiScopeData().administrative.items.map(w=>[w.date,w.title,w.source==='task'?'مهمة يومية':w.category,w.status==='done'?'مكتمل':'قيد التنفيذ',w.by,w.desc,w.notes]),
     [],['تحديات الدائرة'],
-    [kpiScopeData().challenges.total]
+    ['عنوان التحدي','العدد'],
+    ...challengeTitleCounts(kpiScopeData().challenges.items).map(ch=>[ch.title,ch.count])
   ];
   const ws=X.utils.aoa_to_sheet(aoa);
   ws['!cols']=[{wch:26},{wch:16},{wch:12},{wch:14},{wch:16},{wch:18},{wch:16},{wch:14}];setExcelPrintSetup(ws);
@@ -5746,7 +5747,7 @@ function reportExecutiveSummary(d,selType,options){
     ...(reportSectionAllowed(selType,'challenges',options)?[[d.challenges.total,'تحديات قائمة']]:[])
   ]:facts;
   const note=projects?`<div><b>أولويات المتابعة</b><p>${d.challenges.open} تحديات قائمة · ${risks.length} مشاريع ذات تحديات مرتفعة · ${decisions.length} مشاريع لها قرار مطلوب.</p></div>`:'';
-  return `<div class="pr-report-identity"><span>${REPORT_ORGANIZATION}</span><h2>الملخص التنفيذي</h2></div><header class="pr-exec-head"><div class="pr-exec-copy"><h1>${title}</h1><p>${selType==='challenges'?'سجل تحديات الدائرة العام':`${esc(d.label)} <span>·</span> ${esc(d.from)} إلى ${esc(d.to)}`}</p></div>${reportBrandLogo()}</header><section class="pr-exec"><div class="pr-exec-facts">${outputFacts.map(([n,label],i)=>`<div><small>0${i+1}</small><strong>${n}</strong><span>${label}</span></div>`).join('')}${selType==='all'&&!options?`<div><small>04</small><strong>${a.total}</strong><span>أعمال إدارية · ${a.done} مكتمل</span></div>`:''}</div><div class="pr-exec-story"><div><b>نطاق التقرير</b><p>${projects?`يعرض المشاريع التي لها بداية أو نهاية أو موعد عمل خلال الفترة، مع تسليمات الأقسام المسجلة بتاريخها الفعلي.`:meetings?'يعرض الاجتماعات المسجلة خلال الفترة مرتبة زمنياً مع الغرض والمحضر والمشاركين.':selType==='administrative'?'يعرض أعمال التنسيق الموثقة والمهام اليومية المسجلة خلال الفترة مع حالتها.':selType==='challenges'?'يعرض عدد تحديات الدائرة فقط.':'يعرض الزيارات الميدانية المسجلة خلال الفترة، بمواقعها وأغراضها وملاحظاتها.'}</p></div>${note}</div></section>`;
+  return `<div class="pr-report-identity"><span>${REPORT_ORGANIZATION}</span><h2>الملخص التنفيذي</h2></div><header class="pr-exec-head"><div class="pr-exec-copy"><h1>${title}</h1><p>${selType==='challenges'?'سجل تحديات الدائرة العام':`${esc(d.label)} <span>·</span> ${esc(d.from)} إلى ${esc(d.to)}`}</p></div>${reportBrandLogo()}</header><section class="pr-exec"><div class="pr-exec-facts">${outputFacts.map(([n,label],i)=>`<div><small>0${i+1}</small><strong>${n}</strong><span>${label}</span></div>`).join('')}${selType==='all'&&!options?`<div><small>04</small><strong>${a.total}</strong><span>أعمال إدارية · ${a.done} مكتمل</span></div>`:''}</div><div class="pr-exec-story"><div><b>نطاق التقرير</b><p>${projects?`يعرض المشاريع التي لها بداية أو نهاية أو موعد عمل خلال الفترة، مع تسليمات الأقسام المسجلة بتاريخها الفعلي.`:meetings?'يعرض الاجتماعات المسجلة خلال الفترة مرتبة زمنياً مع الغرض والمحضر والمشاركين.':selType==='administrative'?'يعرض أعمال التنسيق الموثقة والمهام اليومية المسجلة خلال الفترة مع حالتها.':selType==='challenges'?'يعرض تحديات الدائرة بعناوينها وأعدادها فقط.':'يعرض الزيارات الميدانية المسجلة خلال الفترة، بمواقعها وأغراضها وملاحظاتها.'}</p></div>${note}</div></section>`;
 }
 function reportActivityCard(item,kind){
   const esc=reportEsc,meeting=kind==='meetings',title=meeting?item.title||'اجتماع':item.location||'زيارة ميدانية';
@@ -5808,9 +5809,14 @@ function reportProjectPortfolio(d,options=null){
   }).join('')||'<p class="rp-empty">لا توجد مشاريع لهذه الفترة.</p>'}</section>`;
 }
 
+function challengeTitleCounts(items){
+  const counts=new Map();
+  (items||[]).forEach(ch=>{const title=(ch.title||'تحدٍ بلا عنوان').trim()||'تحدٍ بلا عنوان';counts.set(title,(counts.get(title)||0)+1);});
+  return [...counts.entries()].map(([title,count])=>({title,count}));
+}
 function reportChallengeSection(d){
-  const c=d.challenges;
-  return `<section class="pr-section"><div class="pr-title"><span>تحديات</span><h2>تحديات الدائرة</h2></div><div class="pr-exec-facts"><div><strong>${c.total}</strong><span>تحديات قائمة</span></div></div></section>`;
+  const esc=reportEsc,c=d.challenges;
+  return `<section class="pr-section"><div class="pr-title"><span>تحديات</span><h2>تحديات الدائرة</h2></div><p class="pr-caption">إجمالي التحديات: ${c.total}</p><div class="pr-challenge-list">${challengeTitleCounts(c.items).map(ch=>`<article class="pr-challenge"><div class="pr-challenge-head"><strong>${esc(ch.title)}</strong><span>${ch.count}</span></div></article>`).join('')||'<p class="rp-empty">لا توجد تحديات مسجلة.</p>'}</div></section>`;
 }
 function reportAdministrativeSection(d,entries=d.administrative.items,page=0,pages=0){
   const a=d.administrative,esc=reportEsc;
@@ -5924,7 +5930,7 @@ function kpiPosterHTML(selected){
     <article class="kpost-panel"><div class="kpost-title"><span>04 / أنواع المشاريع</span><h2>توزيع المشاريع</h2></div>${shown.map(([label,n])=>`<div class="kpost-type"><span>${esc(label)}</span><i><em style="width:${Math.round(n/totalProjects*100)}%"></em></i><b>${n}</b></div>`).join('')||'<p class="rp-empty">لا توجد مشاريع لهذه الفترة.</p>'}${remaining?`<div class="kpost-type"><span>أنواع أخرى</span><i><em style="width:${Math.round(remaining/totalProjects*100)}%"></em></i><b>${remaining}</b></div>`:''}</article>
     <article class="kpost-panel"><div class="kpost-title"><span>05 / الأولويات</span><h2>المتابعة والقرارات</h2></div><div class="kpost-priority-count"><b>${priorities.length}</b> مشاريع ذات عائق أو قرار أو تحديات · <b>${decision}</b> قرارات مطلوبة</div><div class="kpost-priorities">${priorities.slice(0,4).map(p=>`<div><b>${esc(reportBriefText(p.name||'مشروع بلا اسم',36))}</b><span>${esc(reportBriefText(p.decisionRequired||p.blocker||p.riskLevel,64))}</span></div>`).join('')||'<p class="rp-empty">لا توجد أولويات مسجلة.</p>'}</div>${priorities.length>4?`<small>و${priorities.length-4} مشاريع أخرى تظهر تفاصيلها في المنصة.</small>`:''}</article>
     <article class="kpost-panel"><div class="kpost-title"><span>06 / التنسيق والمتابعة</span><h2>الأعمال الإدارية</h2></div><div class="kpost-activities"><div><b>${admin.total}</b><span>عمل ومهمة</span></div><div><b>${admin.done}</b><span>مكتمل</span></div><div><b>${admin.wip}</b><span>قيد التنفيذ</span></div></div><div class="kpost-admin-list">${admin.items.slice(0,4).map(w=>`<div><b>${esc(reportBriefText(w.title,38))}</b><span>${esc(w.date)} · ${w.status==='done'?'مكتمل':'قيد التنفيذ'}</span></div>`).join('')||'<p class="rp-empty">لا توجد أعمال إدارية لهذه الفترة.</p>'}</div><p>يشمل السجل الأعمال الموثقة والمهام اليومية المؤشرة بتاريخها. تفاصيلها في التقرير الشامل.</p></article></div>
-    <article class="kpost-panel"><div class="kpost-title"><span>07 / تحديات الدائرة</span><h2>تحديات الدائرة</h2></div><div class="kpost-priority-count"><b>${challenges.total}</b></div></article>
+    <article class="kpost-panel"><div class="kpost-title"><span>07 / تحديات الدائرة</span><h2>تحديات الدائرة</h2></div>${challengeTitleCounts(challenges.items).map(ch=>`<div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #dce6dc;padding:7px 0;font-size:11px"><b>${esc(ch.title)}</b><span>${ch.count}</span></div>`).join('')||'<p class="rp-empty">لا توجد تحديات مسجلة.</p>'}</article>
     <footer class="kpost-foot"><span></span><span>تاريخ الاستخراج: ${esc(reportToday())}</span></footer></div></section>`;
   return renumberSelectedKpiHTML(markup,selected,'poster');
 }
@@ -6165,7 +6171,7 @@ function kpiExcelPreviewHTML(selected){
   if(chosen.has('4'))section('04 / توزيع أنواع المشاريع',['نوع المشروع','العدد'],[...d.byType]);
   if(chosen.has('5'))section('05 / أولويات العمل',['المشروع','التحديات والأسباب'],m.priorities.map(p=>[p.name||'',projectPriorityReasons(p).join(' · ')]));
   if(chosen.has('6'))section('06 / الأعمال الإدارية',['التاريخ','العمل','الحالة','النوع','المسؤول'],d.administrative.items.map(w=>[w.date,w.title,w.status==='done'?'مكتمل':'قيد التنفيذ',w.category||'',w.by||'']));
-  if(chosen.has('7'))section('07 / تحديات الدائرة',['تحديات الدائرة'],[[d.challenges.total]]);
+  if(chosen.has('7'))section('07 / تحديات الدائرة',['عنوان التحدي','العدد'],challengeTitleCounts(d.challenges.items).map(ch=>[ch.title,ch.count]));
   const body=rows.map(([kind,...cells])=>{
     if(kind==='head')return `<tr class="pattern-head"><th colspan="6">${esc(cells[0])}</th></tr>`;
     if(kind==='section')return `<tr class="pattern-section"><th colspan="6">${esc(cells[0])}</th></tr>`;
@@ -6629,7 +6635,7 @@ function exportPeriodExcel(selType,periodKind,periodKey,description='all',option
     addSheet('المشاريع',sections.length?sections:[{title:'المشاريع',headers:[],rows:[]}]);
   }
   if(description==='all'&&reportSectionAllowed(selType,'challenges',options))addSheet('التحديات',[
-    {title:'تحديات الدائرة',headers:['تحديات قائمة'],rows:[[d.challenges.total]]}
+    {title:'تحديات الدائرة',headers:['عنوان التحدي','العدد'],rows:challengeTitleCounts(d.challenges.items).map(ch=>[ch.title,ch.count])}
   ]);
   if(reportSectionAllowed(selType,'administrative',options))addSheet('الأعمال الإدارية',[
     {title:'ملخص الأعمال الإدارية',headers:['الإجمالي','مكتمل','قيد التنفيذ','أعمال موثقة','مهام يومية'],rows:[[d.administrative.total,d.administrative.done,d.administrative.wip,d.administrative.logs,d.administrative.tasks]]},

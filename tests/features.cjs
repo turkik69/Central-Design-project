@@ -181,6 +181,31 @@ async function main(){
     assert.equal(rangeCtx.kpiRange('half',2026).label,'النصف الثاني من عام 2026');
     assert.equal(rangeCtx.previousPeriodKey('year','2026'),'2025');
   }
+  // Stage-duplicate dedupe: idea -> detailed counts once (advanced kept), distinct projects stay.
+  {
+    const ddCtx={console,Date};
+    vm.createContext(ddCtx);
+    vm.runInContext(script.slice(script.indexOf('const PROJECT_TYPES='),script.indexOf('/* القوائم الأساسية الثابتة */')),ddCtx);
+    const ddNames=['normalizeProjectTypeValue','canonicalProjectType','normalizeProjectNameForDedupe','projectStageRank','isIdeaStageProject','isAdvancedStageProject','projectDedupeDate','projectsAreStageDuplicates','dedupeStageProjects','duplicatesExcludedNote'];
+    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&ddNames.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),ddCtx);
+    const idea={id:'1',name:'مقترح حديقة القرم المقابلة للفن زوون',type:'أفكار ومقترحات',overallStatus:'فكرة مبدئية',requestingEntity:'المديرية العامة للمشاريع والتشجير',startDate:'2026-01-01'};
+    const detailed={id:'2',name:'حديقة القرم المقابلة للفن زوون',type:'حدائق ومتنزهات',overallStatus:'خرائط تفصيلية',requestingEntity:'المديرية العامة للمشاريع والتشجير',startDate:'2026-06-01'};
+    const other={id:'3',name:'حديقة قريات محيا',type:'حدائق ومتنزهات',overallStatus:'خرائط تفصيلية',requestingEntity:'قريات'};
+    const similar={id:'4',name:'حديقة القرم البحرية',type:'أفكار ومقترحات',overallStatus:'فكرة مبدئية',requestingEntity:'مطرح'};
+    const result=ddCtx.dedupeStageProjects([idea,detailed,other,similar]);
+    assert.equal(result.kept.length,3);
+    assert.equal(result.excluded.length,1);
+    assert.equal(result.excluded[0].id,'1');
+    assert(result.kept.some(p=>p.id==='2'));
+    // Exact normalized name with hamza/ta variants also merges; two detailed same-name do not.
+    const a={id:'5',name:'إنشاء ممشى الوادي',type:'أفكار ومقترحات',overallStatus:'فكرة مبدئية'};
+    const b={id:'6',name:'انشاء ممشي الوادي',type:'مماشي',overallStatus:'قيد التصميم'};
+    assert.equal(ddCtx.dedupeStageProjects([a,b]).kept.length,1);
+    assert.equal(ddCtx.dedupeStageProjects([detailed,{...detailed,id:'7'}]).kept.length,2);
+    assert(ddCtx.duplicatesExcludedNote(2).includes('استُبعد 2 سجل مكرر'));
+    assert.equal(ddCtx.duplicatesExcludedNote(0),'');
+    for(const marker of ['function dedupeStageProjects(projects)','duplicatesExcluded','duplicatesExcludedNote(kpiScopeData()','duplicatesExcludedNote(reportPeriodData(selPeriodKind,selPeriodKey)','project-dedupe-20270101'])assert(html.includes(marker),marker);
+  }
   const card=ctx.deptCard('الإنشائي','structural',original);
   assert(!html.includes('act-assign'));assert(!html.includes('function openProjectAssignment'));
   const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});

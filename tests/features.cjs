@@ -52,8 +52,11 @@ async function main(){
   await ctx.saveProject({structural:ctx.serialized},'project',{structural:original});
   assert.equal(persisted.structural.engineerUsername,'other');
   for(const field of ['status','actualDate','eval','endDateApproval','unknown'])assert.deepEqual(persisted.structural[field],original[field]);
-  // Seven approved project types with legacy migration.
-  assert.deepEqual([...ctx.PROJECT_TYPES],['حدائق ومتنزهات','مماشي','مباني ومرافق','أفكار ومقترحات','معارض','مبادرات','أخرى']);
+  // Eight approved project types: فكرة مبدئية is its own type, separate from أفكار ومقترحات.
+  assert.deepEqual([...ctx.PROJECT_TYPES],['حدائق ومتنزهات','مماشي','مباني ومرافق','فكرة مبدئية','أفكار ومقترحات','معارض','مبادرات','أخرى']);
+  assert.equal(ctx.canonicalProjectType({type:'فكرة مبدئية',overallStatus:'قيد التصميم'}),'فكرة مبدئية');
+  assert.equal(ctx.canonicalProjectType({type:'الأفكار المبدئية'}),'فكرة مبدئية');
+  assert.equal(ctx.canonicalProjectType({type:'أفكار ومقترحات',overallStatus:'فكرة مبدئية'}),'أفكار ومقترحات','existing stored type not moved');
   assert.equal(ctx.canonicalProjectType({type:'حديقة'}),'حدائق ومتنزهات');
   assert.equal(ctx.canonicalProjectType({type:'ممشى'}),'مماشي');
   assert.equal(ctx.canonicalProjectType({type:'مبنى'}),'مباني ومرافق');
@@ -287,7 +290,7 @@ async function main(){
     assert(html.includes('big-exec-kpi-cards-20270101'),'big exec/KPI cards marker');
     for(const marker of ['function dedupeStageProjects(projects)','duplicatesExcluded','duplicatesExcludedNote(kpiScopeData()','duplicatesExcludedNote(reportPeriodData(selPeriodKind,selPeriodKey,{includePreliminaryIdeas,includeIdeasProposals})','project-dedupe-20270101'])assert(html.includes(marker),marker);
     // Independent preliminary-ideas toggle in reports + KPI: persisted, wired to data/preview/exports.
-    for(const marker of ['ideas-report-toggle-20270102','centralIncludePreliminaryIdeas','centralIncludeIdeasProposals','data-preliminary-ideas-toggle','data-ideas-proposals-toggle',"ideasTogglesHTML('rep'","ideasTogglesHTML('kpi'",'setIncludePreliminaryIdeas(el.checked);fill()','setIncludeIdeasProposals(el.checked);fill()','setIncludePreliminaryIdeas(input.checked);fill()','setIncludeIdeasProposals(input.checked);fill()','function projectIncludedInReports(project,options)','function reportIncludesPreliminaryIdeas(options)','function reportIncludesIdeasProposals(options)',"['preliminaryIdeas','الأفكار المبدئية']","['ideasProposals','أفكار ومقترحات']",'دون الأفكار المبدئية وأفكار ومقترحات'])assert(html.includes(marker),marker);
+    for(const marker of ['ideas-report-toggle-20270102','centralIncludePreliminaryIdeas','centralIncludeIdeasProposals','data-preliminary-ideas-toggle','data-ideas-proposals-toggle',"setIncludePreliminaryIdeas(el.checked)","setIncludeIdeasProposals(el.checked)",'ideas-type-icon-20270102',"ideasTogglesHTML('kpi'",'setIncludePreliminaryIdeas(el.checked);fill()','setIncludeIdeasProposals(el.checked);fill()','setIncludePreliminaryIdeas(input.checked);fill()','setIncludeIdeasProposals(input.checked);fill()','function projectIncludedInReports(project,options)','function reportIncludesPreliminaryIdeas(options)','function reportIncludesIdeasProposals(options)',"['preliminaryIdeas','الأفكار المبدئية']","['ideasProposals','أفكار ومقترحات']",'دون الأفكار المبدئية وأفكار ومقترحات'])assert(html.includes(marker),marker);
     {
       // Functional both-states test on the real report data path.
       const sec=(status,actualDate,endDate)=>({status,actualDate,endDate,engineer:'مهندس',engineers:[{name:'مهندس'}]});
@@ -348,6 +351,9 @@ async function main(){
       const togglesHtml=ddCtx.ideasTogglesHTML('x',2,1);
       assert(togglesHtml.includes('data-preliminary-ideas-toggle')&&togglesHtml.includes('data-ideas-proposals-toggle'));
       assert(togglesHtml.includes('الأفكار المبدئية')&&togglesHtml.includes('أفكار ومقترحات')&&togglesHtml.includes('مستبعدة')&&togglesHtml.includes('مفعّلة'));
+      assert(togglesHtml.includes('class="kpi-choice ideas-choice"')&&!togglesHtml.includes('class="preliminary-ideas-toggle"'),'ideas toggles are same-size chips, not a wide bar');
+      assert.equal(ddCtx.isPreliminaryIdeaProject({name:'هـ',type:'فكرة مبدئية',overallStatus:'قيد التصميم'}),true,'explicit type فكرة مبدئية is preliminary');
+      assert.equal(ddCtx.isIdeasProposalsProject({name:'هـ',type:'فكرة مبدئية',overallStatus:'قيد التصميم'}),false);
       assert.equal(ddCtx.localStorage._.centralIncludeIdeasProposals,'1');
       ddCtx.setIncludePreliminaryIdeas(true);
       // Technical opinions: own report section + badge, never duplicated under original category.

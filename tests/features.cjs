@@ -396,6 +396,7 @@ async function main(){
       const opCompleted=ddCtx.reportScopedData('year','2027',{statusFilter:'completed',groups:[...ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),'opinions'],includePreliminaryIdeas:true});
       assert.equal(opCompleted.projects.length,0,'opinions excluded under مكتمل filter');assert.equal(opCompleted.opinionsProjects.length,0);
       // Preliminary ideas placement mirrors opinions: kpi number / report names / both / none.
+      for(const marker of ['exec-numbers-20270102','exec-many','showOpinions','showPreliminary',"[opinionsCount,'آراء فنية']","[preliminaryCount,'أفكار مبدئية']"])assert(html.includes(marker),marker);
       for(const marker of ['ideas-placement-opinions-total-20270102','data-preliminary-ideas-placement',"preliminaryIdeasPlacementHTML('rep'","preliminaryIdeasPlacementHTML('kpi'",'centralPreliminaryIdeasPlacement',"group.key==='preliminaryIdeas'){packSummaryNameSections"])assert(html.includes(marker),marker);
       ddCtx.state.projects=projects;
       const ideaGroups=ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]);

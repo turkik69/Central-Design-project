@@ -240,7 +240,7 @@ async function main(){
     const ddCtx={console,Date};
     vm.createContext(ddCtx);
     vm.runInContext(script.slice(script.indexOf('const PROJECT_TYPES='),script.indexOf('/* القوائم الأساسية الثابتة */')),ddCtx);
-    const ddNames=['normalizeProjectTypeValue','canonicalProjectType','normalizeProjectNameForDedupe','projectStageRank','isIdeaStageProject','isAdvancedStageProject','projectDedupeDate','projectsAreStageDuplicates','dedupeStageProjects','duplicatesExcludedNote'];
+    const ddNames=['normalizeProjectTypeValue','canonicalProjectType','normalizeProjectNameForDedupe','projectStageRank','isIdeaStageProject','isPreliminaryIdeaProject','isAdvancedStageProject','projectDedupeDate','projectsAreStageDuplicates','dedupeStageProjects','duplicatesExcludedNote'];
     vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&ddNames.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),ddCtx);
     const idea={id:'1',name:'مقترح حديقة القرم المقابلة للفن زوون',type:'أفكار ومقترحات',overallStatus:'فكرة مبدئية',requestingEntity:'المديرية العامة للمشاريع والتشجير',startDate:'2026-01-01'};
     const detailed={id:'2',name:'حديقة القرم المقابلة للفن زوون',type:'حدائق ومتنزهات',overallStatus:'خرائط تفصيلية',requestingEntity:'المديرية العامة للمشاريع والتشجير',startDate:'2026-06-01'};
@@ -261,6 +261,13 @@ async function main(){
     assert.equal(ddCtx.dedupeStageProjects([wiz1,wiz2]).kept.length,1,'شارع الوزارات duplicated counts once');
     assert.equal(ddCtx.dedupeStageProjects([wiz1,{...wiz2,name:'تشجير شارع الوزارات - المرحلة الثانية'}]).kept.length,2,'distinct phase stays');
     assert.equal(ddCtx.dedupeStageProjects([{...wiz1,projectNo:'101'},{...wiz2,projectNo:'102'}]).kept.length,2,'different explicit numbers stay');
+    // Preliminary-ideas list: status فكرة مبدئية OR true classification أفكار ومقترحات.
+    assert.equal(ddCtx.isPreliminaryIdeaProject({name:'أ',type:'حدائق ومتنزهات',overallStatus:'فكرة مبدئية'}),true);
+    assert.equal(ddCtx.isPreliminaryIdeaProject({name:'ب',type:'أفكار ومقترحات',overallStatus:'قيد التصميم'}),true);
+    assert.equal(ddCtx.isPreliminaryIdeaProject({name:'ج',type:'أخرى',customType:'الأفكار المبدئية',overallStatus:'قيد العمل'}),true);
+    assert.equal(ddCtx.isPreliminaryIdeaProject({name:'د',type:'مماشي',overallStatus:'قيد التصميم'}),false);
+    for(const marker of ['id="btnIdeas"','الأفكار المبدئية','ideasView=true','function isPreliminaryIdeaProject(project)','state.filtered.filter(isPreliminaryIdeaProject)','backAllIdeas','ideas-list-20270102'])assert(html.includes(marker),marker);
+    assert(html.indexOf('id="btnIdeas"')>html.indexOf('id="btnOpinions"'),'ideas button beside opinions');
     assert(ddCtx.duplicatesExcludedNote(2).includes('استُبعد 2 سجل مكرر'));
     assert.equal(ddCtx.duplicatesExcludedNote(0),'');
     assert(html.includes('big-exec-kpi-cards-20270101'),'big exec/KPI cards marker');

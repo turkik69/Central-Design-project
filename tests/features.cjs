@@ -457,6 +457,21 @@ async function main(){
   assert.deepEqual(slideTitles,['الملخص التنفيذي','01 / المشاريع','مماشي · مكتملة','معارض · قيد العمل','02 / تحديات قائمة'],'merged slide heading belongs to its first section, challenges title stays above challenges');
   assert.equal(slideTitles.filter(t=>t.includes('المشاريع')).length,1);
   for(const marker of ['no-continued-20270102','projects-title-once-20270102','merged-slide-titles-20270102','02 / الحالة','04 / الأنواع'])assert(html.includes(marker),marker);
+  // No duplicate big slide title above the category head (icon + count circle + percentage bar).
+  assert(html.includes('no-duplicate-slide-title-20270102'));
+  {
+    const frameCtx={console,REPORT_ORGANIZATION:'بلدية مسقط',reportEsc:x=>String(x),reportToday:()=>'02-01-2027'};
+    vm.createContext(frameCtx);
+    vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&n.id.name==='slideFrame').map(n=>script.slice(n.start,n.end)).join('\n'),frameCtx);
+    const catHead='<div class="pr-group"><div style="display:flex"><h3 style="margin:0;font-size:19px;color:#1e7a4f">🌿 حدائق ومتنزهات · مكتملة</h3><span>28</span></div></div>';
+    const framed=frameCtx.slideFrame('حدائق ومتنزهات · مكتملة',catHead,2,8);
+    assert.equal((framed.match(/حدائق ومتنزهات · مكتملة/g)||[]).length,1,'big duplicate title removed, icon head kept');
+    assert(framed.includes('font-size:19px')&&framed.includes('>28<'),'icon head with count kept');
+    const challenges=frameCtx.slideFrame('02 / تحديات قائمة','<section class="pr-section"><div class="pr-title"><span>02</span><h2>تحديات الدائرة</h2></div></section>',3,8);
+    assert(!challenges.includes('تحديات قائمة')&&challenges.includes('تحديات الدائرة'),'challenges big title removed');
+    const meetings=frameCtx.slideFrame('الاجتماعات','<div class="pr-activity-list"></div>',4,8);
+    assert(meetings.includes('<h2>الاجتماعات</h2>'),'slide without its own head keeps its title');
+  }
   const mergedTitles=ctx.renumberReportSlides([
     ['تحديات قائمة + الأعمال الإدارية','<div class="pr-title"><span>تحديات</span><h2>تحديات الدائرة</h2></div><div class="pr-title"><span>إداري</span><h2>أعمال التنسيق</h2></div>'],
     ['الأعمال الإدارية + الاجتماعات','<div class="pr-title"><span>إداري</span><h2>أعمال التنسيق</h2></div>'],

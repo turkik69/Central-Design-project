@@ -7,7 +7,7 @@ const {chromium}=require('playwright');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const script=html.split('<script type="module">')[1].split('</script>')[0];
 const ast=parse(script,{ecmaVersion:'latest',sourceType:'module'});
-const names=['presentationRuntime','projectPresentationHTML','projectPosterHTML','canSelectDeptEngineers','mergeDeptEngineers','canEditDept','canEvaluate','deptCard','projectHasMe','projectAssignmentsHTML','reportEsc','sectionEngineerUsernames','saveProject','normalizeProjectTypeValue','canonicalProjectType','projectTypeLabel'];
+const names=['presentationRuntime','projectPresentationHTML','projectPosterHTML','canSelectDeptEngineers','mergeDeptEngineers','canEditDept','canEvaluate','deptCard','projectHasMe','projectAssignmentsHTML','reportEsc','sectionEngineerUsernames','saveProject','normalizeProjectTypeValue','canonicalProjectType','projectTypeLabel','renumberReportSlides','reportSequentialNumber'];
 const funcs=ast.body.filter(n=>n.type==='FunctionDeclaration'&&names.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n');
 const ctx={console,Date,LOGO_DARK:'',RATE_FIELDS:[],ratingAvg:()=>0,canViewEval:()=>false,dmy:x=>x,deliveryBadge:()=>'',HEAD_TITLES:{architectural:'رئيس القسم المعماري',structural:'رئيس القسم الإنشائي',services:'رئيس قسم تصميم الخدمات'},DEPT_AR:{architectural:'المعماري',structural:'الإنشائي',services:'الخدمات'},DEPT_MAP:[['architectural'],['structural'],['services']],state:{appUser:{username:'head',jobTitle:'رئيس القسم المعماري'},users:[{username:'other',name:'مهندس إنشائي',jobTitle:'مهندس إنشائي',dept:'structural',role:'engineer'}]}};
 ctx.assignableStaff=(dept)=>ctx.state.users.filter(u=>dept==='all'||u.dept===dept);
@@ -380,6 +380,18 @@ async function main(){
       assert.equal(opCompleted.projects.length,0,'opinions excluded under مكتمل filter');
     }
   }
+  // «المشاريع» once at the head of the list; later slides carry their category alone.
+  const slideTitles=ctx.renumberReportSlides([
+    ['الملخص التنفيذي','<p>ملخص</p>'],
+    ['المشاريع','<h3>حدائق ومتنزهات · مكتملة</h3>'],
+    ['المشاريع','<h3><span><svg></svg></span> مماشي · مكتملة · تابع</h3>'],
+    ['المشاريع + تحديات قائمة','<h3>معارض · قيد العمل</h3>'],
+    ['تحديات قائمة','<p>تحديات</p>']
+  ]).map(([title])=>title);
+  assert.deepEqual(slideTitles,['الملخص التنفيذي','01 / المشاريع','مماشي · مكتملة · تابع','02 / تحديات قائمة','03 / تحديات قائمة']);
+  assert.equal(slideTitles.filter(t=>t.includes('المشاريع')).length,1);
+  for(const marker of ['projects-title-once-20270102','02 / الحالة','04 / الأنواع'])assert(html.includes(marker),marker);
+  assert(!html.includes('02 / المشاريع')&&!html.includes('وضع المشاريع')&&!html.includes('04 / أنواع المشاريع</span>'));
   const card=ctx.deptCard('الإنشائي','structural',original);
   assert(!html.includes('act-assign'));assert(!html.includes('function openProjectAssignment'));
   const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});

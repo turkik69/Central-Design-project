@@ -454,9 +454,16 @@ async function main(){
     ['المشاريع + تحديات قائمة','<h3>معارض · قيد العمل</h3>'],
     ['تحديات قائمة','<p>تحديات</p>']
   ]).map(([title])=>title);
-  assert.deepEqual(slideTitles,['الملخص التنفيذي','01 / المشاريع','مماشي · مكتملة · تابع','02 / تحديات قائمة','03 / تحديات قائمة']);
+  assert.deepEqual(slideTitles,['الملخص التنفيذي','01 / المشاريع','مماشي · مكتملة · تابع','معارض · قيد العمل','02 / تحديات قائمة'],'merged slide heading belongs to its first section, challenges title stays above challenges');
   assert.equal(slideTitles.filter(t=>t.includes('المشاريع')).length,1);
-  for(const marker of ['projects-title-once-20270102','02 / الحالة','04 / الأنواع'])assert(html.includes(marker),marker);
+  for(const marker of ['projects-title-once-20270102','merged-slide-titles-20270102','02 / الحالة','04 / الأنواع'])assert(html.includes(marker),marker);
+  const mergedTitles=ctx.renumberReportSlides([
+    ['تحديات قائمة + الأعمال الإدارية','<div class="pr-title"><span>تحديات</span><h2>تحديات الدائرة</h2></div><div class="pr-title"><span>إداري</span><h2>أعمال التنسيق</h2></div>'],
+    ['الأعمال الإدارية + الاجتماعات','<div class="pr-title"><span>إداري</span><h2>أعمال التنسيق</h2></div>'],
+    ['الآراء الفنية + تحديات قائمة','<h3>الآراء الفنية</h3><div class="pr-title"><span>تحديات</span><h2>تحديات الدائرة</h2></div>']
+  ]);
+  assert.deepEqual(mergedTitles.map(([title])=>title),['01 / تحديات قائمة','02 / الأعمال الإدارية','04 / الآراء الفنية'],'every merged slide is headed by its first section');
+  assert(mergedTitles[0][1].includes('<span>01</span><h2>تحديات الدائرة</h2>')&&mergedTitles[0][1].includes('<span>02</span><h2>أعمال التنسيق</h2>'),'internal section badges keep their own ordinals');
   // Period card label follows the chosen period, never فرض الشهر على السنوي.
   assert.equal(ctx.reportProjectWording(107,'period','year'),'مشاريع خلال العام');
   assert.equal(ctx.reportProjectWording(1,'period','year'),'مشروع خلال العام');

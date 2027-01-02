@@ -2282,26 +2282,28 @@ function reportScopedData(kind,key,options){
 }
 
 function renumberReportSlides(contents){
+ /* merged-slide-titles-20270102: عنوان الشريحة المدمجة لأول قسم فيها، وكل قسم يعلوه عنوانه الصحيح. */
  let next=0;const kinds=new Map();let projectsTitleShown=false;
+ const ordinalFor=part=>{if(!kinds.has(part))kinds.set(part,reportSequentialNumber(++next));return kinds.get(part);};
  return contents.map(([title,html,cover])=>{
    if(title==='الملخص التنفيذي')return [title,html,cover];
-   if(!kinds.has(title))kinds.set(title,reportSequentialNumber(++next));
-   const ordinal=kinds.get(title);
-   const re=/(<div class="pr-title"><span>)([^<]*)(<\/span>)/;
-   const updated=re.test(html)?html.replace(re,(_,a,old,b)=>a+ordinal+b):html;
-   /* «المشاريع» مرة واحدة في رأس القائمة فقط؛ الشرائح التالية تحمل عنوان تصنيفها وحده. */
    const parts=title.split(' + ');
-   if(parts.some(part=>part==='المشاريع'||part==='المشاريع المكتملة')){
+   const ordinals=parts.map(ordinalFor);
+   /* شارات pr-title الداخلية تخص أقسام التحديات والأعمال الإدارية بترتيب ظهورها في الشريحة. */
+   const titled=parts.filter(part=>part==='تحديات قائمة'||part.startsWith('الأعمال الإدارية'));
+   let ti=0;
+   const updated=html.replace(/(<div class="pr-title"><span>)([^<]*)(<\/span>)/g,(m,a,old,b)=>ti<titled.length?a+ordinalFor(titled[ti++])+b:m);
+   const first=parts[0];
+   /* «المشاريع» مرة واحدة في رأس القائمة فقط؛ الشرائح التالية تحمل عنوان تصنيفها وحده. */
+   if(first==='المشاريع'||first==='المشاريع المكتملة'){
      if(projectsTitleShown){
-       const rest=parts.filter(part=>part!=='المشاريع'&&part!=='المشاريع المكتملة');
-       if(rest.length)return [ordinal+' / '+rest.join(' + '),updated,cover];
        const head=(html.match(/<h3[^>]*>([\s\S]*?)<\/h3>/)||[])[1]||'';
        const category=head.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
-       return [category||title,updated,cover];
+       return [category||first,updated,cover];
      }
      projectsTitleShown=true;
    }
-   return [ordinal+' / '+title,updated,cover];
+   return [ordinals[0]+' / '+first,updated,cover];
  });
 }
 function reportSlides(selType,periodKind,periodKey,description='all',options=null){

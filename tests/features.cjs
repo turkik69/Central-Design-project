@@ -122,14 +122,14 @@ async function main(){
     packCtx.packDetailedProjectGroups(packer,[mk('حدائق ومتنزهات',9),mk('مماشي',2)],{});
     packed=packer.finish();
     assert.equal(packed.length,2,'detailed remainder fills with next category');
-    assert(packed[1][1].includes('تابع')&&packed[1][1].includes('مماشي'));
+    assert(!packed[1][1].includes('تابع')&&packed[1][1].includes('مماشي'),'continued section has no continued label');
     packer=packCtx.createReportSlidePacker();
     packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:mk('حديقة',2).projects},{group:mk('مماشي',0),statusLabel:'مكتملة',items:mk('ممشى',2).projects}]);
     packed=packer.finish();
     assert.equal(packed.length,1,'two small summary categories share one slide');
     packer=packCtx.createReportSlidePacker();
     packCtx.packSummaryNameSections(packer,[{group:mk('حدائق ومتنزهات',0),statusLabel:'مكتملة',items:mk('حديقة',30).projects}]);
-    assert(packer.finish().length<=3,'summary rows fill slides without crowding');
+    {const summaryPacked=packer.finish();assert(summaryPacked.length<=3,'summary rows fill slides without crowding');assert(!summaryPacked.map(x=>x[1]).join('').includes('تابع'),'summary continued sections have no continued label');}
     // Balanced density: 32 completed gardens fill a slide comfortably (roomier rows), next section follows full.
     packer=packCtx.createReportSlidePacker();
     const gardens=Array.from({length:32},(_,i)=>({name:'تصميم حديقة عامة رقم '+(i+1)+' بالحي السكني'}));
@@ -450,13 +450,13 @@ async function main(){
   const slideTitles=ctx.renumberReportSlides([
     ['الملخص التنفيذي','<p>ملخص</p>'],
     ['المشاريع','<h3>حدائق ومتنزهات · مكتملة</h3>'],
-    ['المشاريع','<h3><span><svg></svg></span> مماشي · مكتملة · تابع</h3>'],
+    ['المشاريع','<h3><span><svg></svg></span> مماشي · مكتملة</h3>'],
     ['المشاريع + تحديات قائمة','<h3>معارض · قيد العمل</h3>'],
     ['تحديات قائمة','<p>تحديات</p>']
   ]).map(([title])=>title);
-  assert.deepEqual(slideTitles,['الملخص التنفيذي','01 / المشاريع','مماشي · مكتملة · تابع','معارض · قيد العمل','02 / تحديات قائمة'],'merged slide heading belongs to its first section, challenges title stays above challenges');
+  assert.deepEqual(slideTitles,['الملخص التنفيذي','01 / المشاريع','مماشي · مكتملة','معارض · قيد العمل','02 / تحديات قائمة'],'merged slide heading belongs to its first section, challenges title stays above challenges');
   assert.equal(slideTitles.filter(t=>t.includes('المشاريع')).length,1);
-  for(const marker of ['projects-title-once-20270102','merged-slide-titles-20270102','02 / الحالة','04 / الأنواع'])assert(html.includes(marker),marker);
+  for(const marker of ['no-continued-20270102','projects-title-once-20270102','merged-slide-titles-20270102','02 / الحالة','04 / الأنواع'])assert(html.includes(marker),marker);
   const mergedTitles=ctx.renumberReportSlides([
     ['تحديات قائمة + الأعمال الإدارية','<div class="pr-title"><span>تحديات</span><h2>تحديات الدائرة</h2></div><div class="pr-title"><span>إداري</span><h2>أعمال التنسيق</h2></div>'],
     ['الأعمال الإدارية + الاجتماعات','<div class="pr-title"><span>إداري</span><h2>أعمال التنسيق</h2></div>'],

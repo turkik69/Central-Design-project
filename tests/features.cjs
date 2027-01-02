@@ -206,7 +206,7 @@ async function main(){
       canonicalProjectType:p=>p.type,isTechnicalOpinionProject:p=>p.overallStatus==='رأي فني',isEffectivelyDone:p=>p.overallStatus==='مكتمل',projectIsStopped:()=>false,
       reportBriefText:(v,n)=>String(v).slice(0,n),reportBrandLogo:()=>'',reportToday:()=>'2027-01-01'};
     vm.createContext(opCtx);
-    opCtx.opinionsPlacement='kpi';const opNames=['reportPeriodNoun','reportProjectWording','vibrantReportStyles','onePageSettings','saveOnePageSettings','previousPeriodKey','onePageMetrics','onePageDelta','onePageBars','onePageHTML','onePageStyles','normalizeOpinionsPlacement','opinionsPlacementFromOptions','opinionsInReport','opinionsInKpi','kpiActivityCounters','kpiCountersHTML'];
+    opCtx.opinionsPlacement='kpi';opCtx.preliminaryIdeasPlacement='both';const opNames=['reportPeriodNoun','reportProjectWording','vibrantReportStyles','onePageSettings','saveOnePageSettings','previousPeriodKey','onePageMetrics','onePageDelta','onePageBars','onePageHTML','onePageStyles','normalizeOpinionsPlacement','opinionsPlacementFromOptions','opinionsInReport','opinionsInKpi','normalizePreliminaryIdeasPlacement','preliminaryIdeasPlacementFromOptions','preliminaryIdeasInReport','preliminaryIdeasInKpi','kpiActivityCounters','kpiCountersHTML'];
     const opConsts=script.slice(script.indexOf('const REPORT_CATEGORY_COLORS='),script.indexOf('function vibrantReportStyles'));
     vm.runInContext(opConsts.replace('const REPORT_CATEGORY_COLORS=','globalThis.REPORT_CATEGORY_COLORS=').replace('const REPORT_STATUS_COLORS=','globalThis.REPORT_STATUS_COLORS='),opCtx);
     vm.runInContext("globalThis.ONE_PAGE_SECTIONS=[['cards'],['types'],['entities'],['highlights'],['departments'],['bottom']];",opCtx);
@@ -395,6 +395,41 @@ async function main(){
       assert.equal(opActive.opinionsProjects.length,2,'opinions counter under قيد العمل filter');assert.equal(opActive.projects.filter(ddCtx.isTechnicalOpinionProject).length,0,'opinions out of report by default');
       const opCompleted=ddCtx.reportScopedData('year','2027',{statusFilter:'completed',groups:[...ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),'opinions'],includePreliminaryIdeas:true});
       assert.equal(opCompleted.projects.length,0,'opinions excluded under مكتمل filter');assert.equal(opCompleted.opinionsProjects.length,0);
+      // Preliminary ideas placement mirrors opinions: kpi number / report names / both / none.
+      for(const marker of ['ideas-placement-opinions-total-20270102','data-preliminary-ideas-placement',"preliminaryIdeasPlacementHTML('rep'","preliminaryIdeasPlacementHTML('kpi'",'centralPreliminaryIdeasPlacement',"group.key==='preliminaryIdeas'){packSummaryNameSections"])assert(html.includes(marker),marker);
+      ddCtx.state.projects=projects;
+      const ideaGroups=ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]);
+      const ideasKpi=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:ideaGroups,preliminaryIdeasPlacement:'kpi'});
+      assert.equal(ideasKpi.projects.length,3,'ideas kpi-only out of report projects');
+      assert.equal(ideasKpi.preliminaryIdeasProjects.length,2,'ideas kept for KPI counter');
+      assert.equal(ideasKpi.byType.get('الأفكار المبدئية')||0,0,'no ideas distribution row kpi-only');
+      assert.equal(ideasKpi.byType.get('أفكار ومقترحات'),1,'proposals unaffected by ideas placement');
+      assert(ddCtx.kpiActivityCounters(ideasKpi,{selected:['6'],sections:['projects']}).some(([l,n])=>l==='الأفكار المبدئية'&&n===2),'ideas KPI counter number');
+      const ideasReport=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:ideaGroups,preliminaryIdeasPlacement:'report'});
+      assert.equal(ideasReport.projects.length,5,'ideas report-only in report');
+      assert(!ddCtx.kpiActivityCounters(ideasReport,{selected:['6'],sections:['projects']}).some(([l])=>l==='الأفكار المبدئية'),'report-only hides ideas KPI counter');
+      const ideasNone=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:ideaGroups,preliminaryIdeasPlacement:'none'});
+      assert.equal(ideasNone.projects.length,3);
+      assert(!ddCtx.kpiActivityCounters(ideasNone,{selected:['6'],sections:['projects']}).some(([l])=>l==='الأفكار المبدئية'),'none hides ideas everywhere');
+      const ideasBoth=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:ideaGroups,preliminaryIdeasPlacement:'both'});
+      assert.equal(ideasBoth.projects.length,5);
+      assert(ddCtx.kpiActivityCounters(ideasBoth,{selected:['6'],sections:['projects']}).some(([l,n])=>l==='الأفكار المبدئية'&&n===2),'both shows ideas counter and report');
+      ddCtx.setPreliminaryIdeasPlacement('kpi');
+      assert.equal(ddCtx.localStorage._.centralPreliminaryIdeasPlacement,'kpi','ideas placement persisted');
+      ddCtx.setPreliminaryIdeasPlacement('both');
+      // Opinions keep their number inside period total (مشاريع خلال العام), not completed/active.
+      ddCtx.state.projects=opProjects;
+      const opMetricsNames=['reportProjectMetrics'];
+      vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&opMetricsNames.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),ddCtx);
+      const mKpi=ddCtx.reportProjectMetrics(opData);
+      assert.equal(mKpi.total,3,'opinions counted in period total kpi-only');
+      assert.equal(mKpi.completed,0,'opinions not counted completed');
+      assert.equal(mKpi.active,1,'opinions not counted active');
+      const mBoth=ddCtx.reportProjectMetrics(opDataBoth);
+      assert.equal(mBoth.total,3,'opinions counted once in total both');
+      assert.equal(mBoth.completed,0);assert.equal(mBoth.active,1);
+      const mNone=ddCtx.reportProjectMetrics(opNone);
+      assert.equal(mNone.total,1,'opinions none placement out of total');
       // Unchecked = absent everywhere: opinions checkbox off, sections off, KPI elements filtered.
       const noOpinions=ddCtx.reportScopedData('year','2027',{statusFilter:'all',sections:['projects'],groups:ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0])});
       assert.equal(noOpinions.projects.length,1,'opinions checkbox off hides opinions');
@@ -429,7 +464,7 @@ async function main(){
   assert.equal(ctx.reportProjectWording(7,'period','half'),'مشاريع خلال نصف العام');
   assert.equal(ctx.reportProjectWording(7,'period','all'),'مشاريع في كل الفترات');
   assert.equal(ctx.reportProjectWording(7,'count'),'مشاريع');
-  for(const marker of ['period-label-20270102',"reportProjectWording(d.projects.length,'period',d.kind)","reportProjectWording(projectTotals.total,'period',d.kind)","reportProjectWording(m.total,'period',kind)","reportProjectWording(total,'period',d.kind)"])assert(html.includes(marker),marker);
+  for(const marker of ['period-label-20270102',"reportProjectWording(reportProjectMetrics(d).total,'period',d.kind)","reportProjectWording(projectTotals.total,'period',d.kind)","reportProjectWording(m.total,'period',kind)","reportProjectWording(total,'period',d.kind)"])assert(html.includes(marker),marker);
   assert(html.includes('no-scope-priorities-20270102'));assert(!html.includes('نطاق التقرير')&&!html.includes('أولويات المتابعة')&&!html.includes('pr-exec-story')&&!html.includes('pr-priorities'),'scope/priorities cards removed everywhere');
   assert(!html.includes('02 / المشاريع')&&!html.includes('وضع المشاريع')&&!html.includes('04 / أنواع المشاريع</span>'));
   const card=ctx.deptCard('الإنشائي','structural',original);

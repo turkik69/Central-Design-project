@@ -401,6 +401,7 @@ async function main(){
   assert.equal(ctx.reportProjectWording(7,'period','all'),'مشاريع في كل الفترات');
   assert.equal(ctx.reportProjectWording(7,'count'),'مشاريع');
   for(const marker of ['period-label-20270102',"reportProjectWording(d.projects.length,'period',d.kind)","reportProjectWording(projectTotals.total,'period',d.kind)","reportProjectWording(m.total,'period',kind)","reportProjectWording(total,'period',d.kind)"])assert(html.includes(marker),marker);
+  assert(html.includes('no-scope-priorities-20270102'));assert(!html.includes('نطاق التقرير')&&!html.includes('أولويات المتابعة')&&!html.includes('pr-exec-story')&&!html.includes('pr-priorities'),'scope/priorities cards removed everywhere');
   assert(!html.includes('02 / المشاريع')&&!html.includes('وضع المشاريع')&&!html.includes('04 / أنواع المشاريع</span>'));
   const card=ctx.deptCard('الإنشائي','structural',original);
   assert(!html.includes('act-assign'));assert(!html.includes('function openProjectAssignment'));

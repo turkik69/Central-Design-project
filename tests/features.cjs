@@ -214,10 +214,11 @@ async function main(){
     assert.equal(opCtx.previousPeriodKey('quarter','2027-Q1'),'2026-Q4');
     assert.equal(opCtx.previousPeriodKey('month','2027-01'),'2026-12');
     const page=opCtx.onePageHTML('year','2027','all',null);
-    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','مشاريع خلال العام','نسبة الإنجاز','توزيع التصنيفات','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
+    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','مشاريع خلال العام','نسبة الإنجاز','توزيع التصنيفات','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية','#15965c'])assert(page.includes(marker),marker);
     // Fixed template: settings always show every section.
     const fixed=opCtx.onePageSettings();
     assert(Object.values(fixed.sections).every(Boolean)&&fixed.highlightCount===5&&!fixed.title&&!fixed.note);
+    assert(!page.includes('تحديات'),'one-page KPI must not show challenges');
     assert(page.includes('الأفكار المبدئية')&&page.includes('أفكار ومقترحات')&&page.includes('فكرة مبدئية تجريبية'),'one-page separates preliminary ideas and proposals rows');
     const pageNoIdeas=opCtx.onePageHTML('year','2027','all',{...opCtx.onePageSettings(),includePreliminaryIdeas:false});
     assert(!pageNoIdeas.includes('الأفكار المبدئية')&&!pageNoIdeas.includes('فكرة مبدئية تجريبية')&&pageNoIdeas.includes('أفكار ومقترحات'),'preliminary toggle off keeps proposals row separate');
@@ -236,7 +237,7 @@ async function main(){
     const slidesPreview=opCtx.slidesPatternPreviewHTML(['<section class="lead-slide">أ</section>','<section class="lead-slide">ب</section>'],'شرائح مؤشرات تفصيلية — عرض تقديمي');
     assert(slidesPreview.includes('معاينة النمط: شرائح مؤشرات تفصيلية')&&slidesPreview.includes('شريحة 2 من 2')&&slidesPreview.includes('data-thumb-frame'));
     const excelPreview=opCtx.kpiExcelPreviewHTML(['1','2','3','4','6','7']);
-    for(const marker of ['معاينة النمط: جدول مؤشرات قابل للتحليل','pattern-table','01 / حركة الإنجاز','القسم المعماري','عمل تجريبي'])assert(excelPreview.includes(marker),marker);assert(excelPreview.includes('تحدٍّ تجريبي'),'challenge title must appear');assert(!excelPreview.includes('مرتفع'),'challenge impact details must not appear');
+    for(const marker of ['معاينة النمط: جدول مؤشرات قابل للتحليل','pattern-table','01 / حركة الإنجاز','القسم المعماري','06 / الأعمال الإدارية','اجتماعات','زيارات'])assert(excelPreview.includes(marker),marker);assert(!excelPreview.includes('عمل تجريبي'),'admin details must not appear in KPI');assert(!excelPreview.includes('تحدٍّ تجريبي')&&!excelPreview.includes('تحديات الدائرة'),'challenges must not appear in KPI');
   }
   {
     // Free year choice: kpiRange honours the chosen year/half, comparison follows it.

@@ -7,7 +7,7 @@ const {chromium}=require('playwright');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const script=html.split('<script type="module">')[1].split('</script>')[0];
 const ast=parse(script,{ecmaVersion:'latest',sourceType:'module'});
-const names=['presentationRuntime','projectPresentationHTML','projectPosterHTML','canSelectDeptEngineers','mergeDeptEngineers','canEditDept','canEvaluate','deptCard','projectHasMe','projectAssignmentsHTML','reportEsc','sectionEngineerUsernames','saveProject','normalizeProjectTypeValue','canonicalProjectType','projectTypeLabel','renumberReportSlides','reportSequentialNumber'];
+const names=['presentationRuntime','projectPresentationHTML','projectPosterHTML','canSelectDeptEngineers','mergeDeptEngineers','canEditDept','canEvaluate','deptCard','projectHasMe','projectAssignmentsHTML','reportEsc','sectionEngineerUsernames','saveProject','normalizeProjectTypeValue','canonicalProjectType','projectTypeLabel','renumberReportSlides','reportSequentialNumber','reportPeriodNoun','reportProjectWording'];
 const funcs=ast.body.filter(n=>n.type==='FunctionDeclaration'&&names.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n');
 const ctx={console,Date,LOGO_DARK:'',RATE_FIELDS:[],ratingAvg:()=>0,canViewEval:()=>false,dmy:x=>x,deliveryBadge:()=>'',HEAD_TITLES:{architectural:'رئيس القسم المعماري',structural:'رئيس القسم الإنشائي',services:'رئيس قسم تصميم الخدمات'},DEPT_AR:{architectural:'المعماري',structural:'الإنشائي',services:'الخدمات'},DEPT_MAP:[['architectural'],['structural'],['services']],state:{appUser:{username:'head',jobTitle:'رئيس القسم المعماري'},users:[{username:'other',name:'مهندس إنشائي',jobTitle:'مهندس إنشائي',dept:'structural',role:'engineer'}]}};
 ctx.assignableStaff=(dept)=>ctx.state.users.filter(u=>dept==='all'||u.dept===dept);
@@ -205,7 +205,7 @@ async function main(){
       canonicalProjectType:p=>p.type,isTechnicalOpinionProject:p=>p.overallStatus==='رأي فني',isEffectivelyDone:p=>p.overallStatus==='مكتمل',projectIsStopped:()=>false,
       reportBriefText:(v,n)=>String(v).slice(0,n),reportBrandLogo:()=>'',reportToday:()=>'2027-01-01'};
     vm.createContext(opCtx);
-    const opNames=['vibrantReportStyles','onePageSettings','saveOnePageSettings','previousPeriodKey','onePageMetrics','onePageDelta','onePageBars','onePageHTML','onePageStyles'];
+    const opNames=['reportPeriodNoun','reportProjectWording','vibrantReportStyles','onePageSettings','saveOnePageSettings','previousPeriodKey','onePageMetrics','onePageDelta','onePageBars','onePageHTML','onePageStyles'];
     const opConsts=script.slice(script.indexOf('const REPORT_CATEGORY_COLORS='),script.indexOf('function vibrantReportStyles'));
     vm.runInContext(opConsts.replace('const REPORT_CATEGORY_COLORS=','globalThis.REPORT_CATEGORY_COLORS=').replace('const REPORT_STATUS_COLORS=','globalThis.REPORT_STATUS_COLORS='),opCtx);
     vm.runInContext("globalThis.ONE_PAGE_SECTIONS=[['cards'],['types'],['entities'],['highlights'],['departments'],['bottom']];",opCtx);
@@ -214,7 +214,7 @@ async function main(){
     assert.equal(opCtx.previousPeriodKey('quarter','2027-Q1'),'2026-Q4');
     assert.equal(opCtx.previousPeriodKey('month','2027-01'),'2026-12');
     const page=opCtx.onePageHTML('year','2027','all',null);
-    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','إجمالي المشاريع','نسبة الإنجاز','توزيع التصنيفات','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
+    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','مشاريع خلال العام','نسبة الإنجاز','توزيع التصنيفات','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
     // Fixed template: settings always show every section.
     const fixed=opCtx.onePageSettings();
     assert(Object.values(fixed.sections).every(Boolean)&&fixed.highlightCount===5&&!fixed.title&&!fixed.note);
@@ -391,6 +391,15 @@ async function main(){
   assert.deepEqual(slideTitles,['الملخص التنفيذي','01 / المشاريع','مماشي · مكتملة · تابع','02 / تحديات قائمة','03 / تحديات قائمة']);
   assert.equal(slideTitles.filter(t=>t.includes('المشاريع')).length,1);
   for(const marker of ['projects-title-once-20270102','02 / الحالة','04 / الأنواع'])assert(html.includes(marker),marker);
+  // Period card label follows the chosen period, never فرض الشهر على السنوي.
+  assert.equal(ctx.reportProjectWording(107,'period','year'),'مشاريع خلال العام');
+  assert.equal(ctx.reportProjectWording(1,'period','year'),'مشروع خلال العام');
+  assert.equal(ctx.reportProjectWording(7,'period','month'),'مشاريع خلال الشهر');
+  assert.equal(ctx.reportProjectWording(7,'period','quarter'),'مشاريع خلال الربع');
+  assert.equal(ctx.reportProjectWording(7,'period','half'),'مشاريع خلال نصف العام');
+  assert.equal(ctx.reportProjectWording(7,'period','all'),'مشاريع في كل الفترات');
+  assert.equal(ctx.reportProjectWording(7,'count'),'مشاريع');
+  for(const marker of ['period-label-20270102',"reportProjectWording(d.projects.length,'period',d.kind)","reportProjectWording(projectTotals.total,'period',d.kind)","reportProjectWording(m.total,'period',kind)","reportProjectWording(total,'period',d.kind)"])assert(html.includes(marker),marker);
   assert(!html.includes('02 / المشاريع')&&!html.includes('وضع المشاريع')&&!html.includes('04 / أنواع المشاريع</span>'));
   const card=ctx.deptCard('الإنشائي','structural',original);
   assert(!html.includes('act-assign'));assert(!html.includes('function openProjectAssignment'));

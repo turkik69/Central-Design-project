@@ -184,7 +184,8 @@ async function main(){
       {name:'حديقة مكتملة تجريبية',type:'حدائق ومتنزهات',requestingEntity:'بوشر',overallStatus:'مكتمل'},
       {name:'ممشى قيد العمل تجريبي',type:'مماشي',requestingEntity:'السيب',overallStatus:'قيد العمل'},
       {name:'معرض قيد العمل تجريبي',type:'معارض',requestingEntity:'بوشر',overallStatus:'قيد العمل'},
-      {name:'فكرة مبدئية تجريبية',type:'أفكار ومقترحات',requestingEntity:'بوشر',overallStatus:'فكرة مبدئية'}];
+      {name:'فكرة مبدئية تجريبية',type:'أفكار ومقترحات',requestingEntity:'بوشر',overallStatus:'فكرة مبدئية'},
+      {name:'رأي فني تجريبي',type:'حدائق ومتنزهات',requestingEntity:'بوشر',overallStatus:'رأي فني'}];
     const dataFor=(kind,key)=>({kind,key,label:key==='2026'?'عام 2026':'عام 2027',from:key+'-01-01',to:key+'-12-31',statusFilter:'all',
       projects:key==='2026'?projects.slice(0,1):projects,meetings:[{}],visits:[{},{}],
       byDept:[{label:'القسم المعماري',done:2,planned:1},{label:'القسم الإنشائي',done:1,planned:1},{label:'قسم تصميم الخدمات',done:3,planned:0}],
@@ -199,13 +200,13 @@ async function main(){
       reportIncludesIdeasProposals:opts=>!opts||!Object.prototype.hasOwnProperty.call(opts,'includeIdeasProposals')||opts.includeIdeasProposals===undefined?true:!!opts.includeIdeasProposals,
       isPreliminaryIdeaProject:p=>p.overallStatus==='فكرة مبدئية',isIdeasProposalsProject:p=>p.overallStatus!=='فكرة مبدئية'&&p.type==='أفكار ومقترحات',
       reportProjectTypeName:p=>p.overallStatus==='رأي فني'?'الآراء الفنية':p.overallStatus==='فكرة مبدئية'?'الأفكار المبدئية':p.type,
-      reportScopedData:(kind,key,opts)=>{const d=dataFor(kind,key);const groupOf=p=>p.overallStatus==='رأي فني'?'opinions':p.overallStatus==='فكرة مبدئية'?'preliminaryIdeas':({'حدائق ومتنزهات':'gardens','مماشي':'walkways','معارض':'exhibitions','أفكار ومقترحات':'ideasProposals'}[p.type]||'other');const projects=(!opts.sections||opts.sections.includes('projects'))?d.projects.filter(p=>(opts.includePreliminaryIdeas!==false||p.overallStatus!=='فكرة مبدئية')&&(opts.includeIdeasProposals!==false||p.type!=='أفكار ومقترحات'||p.overallStatus==='فكرة مبدئية')&&(!opts.groups||opts.groups.includes(groupOf(p)))):[];return {...d,projects,meetings:(!opts.sections||opts.sections.includes('meetings'))?d.meetings:[],visits:(!opts.sections||opts.sections.includes('visits'))?d.visits:[],administrative:(!opts.sections||opts.sections.includes('administrative'))?d.administrative:{total:0,done:0,wip:0},statusFilter:opts.statusFilter};},
+      reportScopedData:(kind,key,opts)=>{const d=dataFor(kind,key);const groupOf=p=>p.overallStatus==='رأي فني'?'opinions':p.overallStatus==='فكرة مبدئية'?'preliminaryIdeas':({'حدائق ومتنزهات':'gardens','مماشي':'walkways','معارض':'exhibitions','أفكار ومقترحات':'ideasProposals'}[p.type]||'other');const projects=(!opts.sections||opts.sections.includes('projects'))?d.projects.filter(p=>(opts.includePreliminaryIdeas!==false||p.overallStatus!=='فكرة مبدئية')&&(opts.includeIdeasProposals!==false||p.type!=='أفكار ومقترحات'||p.overallStatus==='فكرة مبدئية')&&(!opts.groups||opts.groups.includes(groupOf(p)))):[];const opinionsProjects=projects.filter(p=>p.overallStatus==='رأي فني');const visibleProjects=['report','both'].includes(opts.opinionsPlacement)?projects:projects.filter(p=>p.overallStatus!=='رأي فني');return {...d,projects:visibleProjects,opinionsProjects,opinionsPlacement:opts.opinionsPlacement||'kpi',meetings:(!opts.sections||opts.sections.includes('meetings'))?d.meetings:[],visits:(!opts.sections||opts.sections.includes('visits'))?d.visits:[],administrative:(!opts.sections||opts.sections.includes('administrative'))?d.administrative:{total:0,done:0,wip:0},statusFilter:opts.statusFilter};},
       reportProjectMetrics:d=>({total:d.projects.length,completed:d.projects.filter(p=>p.overallStatus==='مكتمل').length,active:d.projects.filter(p=>p.overallStatus!=='مكتمل').length,stopped:0}),
       reportPeriodSpec:(kind,key)=>({label:key==='2026'?'عام 2026':'عام 2027'}),
       canonicalProjectType:p=>p.type,isTechnicalOpinionProject:p=>p.overallStatus==='رأي فني',isEffectivelyDone:p=>p.overallStatus==='مكتمل',projectIsStopped:()=>false,
       reportBriefText:(v,n)=>String(v).slice(0,n),reportBrandLogo:()=>'',reportToday:()=>'2027-01-01'};
     vm.createContext(opCtx);
-    const opNames=['reportPeriodNoun','reportProjectWording','vibrantReportStyles','onePageSettings','saveOnePageSettings','previousPeriodKey','onePageMetrics','onePageDelta','onePageBars','onePageHTML','onePageStyles'];
+    opCtx.opinionsPlacement='kpi';const opNames=['reportPeriodNoun','reportProjectWording','vibrantReportStyles','onePageSettings','saveOnePageSettings','previousPeriodKey','onePageMetrics','onePageDelta','onePageBars','onePageHTML','onePageStyles','normalizeOpinionsPlacement','opinionsPlacementFromOptions','opinionsInReport','opinionsInKpi','kpiActivityCounters','kpiCountersHTML'];
     const opConsts=script.slice(script.indexOf('const REPORT_CATEGORY_COLORS='),script.indexOf('function vibrantReportStyles'));
     vm.runInContext(opConsts.replace('const REPORT_CATEGORY_COLORS=','globalThis.REPORT_CATEGORY_COLORS=').replace('const REPORT_STATUS_COLORS=','globalThis.REPORT_STATUS_COLORS='),opCtx);
     vm.runInContext("globalThis.ONE_PAGE_SECTIONS=[['cards'],['types'],['entities'],['highlights'],['departments'],['bottom']];",opCtx);
@@ -219,6 +220,8 @@ async function main(){
     const fixed=opCtx.onePageSettings();
     assert(Object.values(fixed.sections).every(Boolean)&&fixed.highlightCount===5&&!fixed.title&&!fixed.note);
     assert(!page.includes('تحديات'),'one-page KPI must not show challenges');
+    for(const marker of ['op-counters','<b>5</b><span>الأعمال الإدارية</span>','<b>2</b><span>الزيارات</span>','<b>1</b><span>الاجتماعات</span>','<b>1</b><span>الآراء الفنية</span>'])assert(page.includes(marker),'one-page activity counter '+marker);
+    assert(!page.includes('رأي فني تجريبي'),'opinions in KPI as number only, no name');
     assert(page.includes('الأفكار المبدئية')&&page.includes('أفكار ومقترحات')&&page.includes('فكرة مبدئية تجريبية'),'one-page separates preliminary ideas and proposals rows');
     const pageNoIdeas=opCtx.onePageHTML('year','2027','all',{...opCtx.onePageSettings(),includePreliminaryIdeas:false});
     assert(!pageNoIdeas.includes('الأفكار المبدئية')&&!pageNoIdeas.includes('فكرة مبدئية تجريبية')&&pageNoIdeas.includes('أفكار ومقترحات'),'preliminary toggle off keeps proposals row separate');
@@ -240,7 +243,7 @@ async function main(){
     const slidesPreview=opCtx.slidesPatternPreviewHTML(['<section class="lead-slide">أ</section>','<section class="lead-slide">ب</section>'],'شرائح مؤشرات تفصيلية — عرض تقديمي');
     assert(slidesPreview.includes('معاينة النمط: شرائح مؤشرات تفصيلية')&&slidesPreview.includes('شريحة 2 من 2')&&slidesPreview.includes('data-thumb-frame'));
     const excelPreview=opCtx.kpiExcelPreviewHTML(['1','2','3','4','6','7']);
-    for(const marker of ['معاينة النمط: جدول مؤشرات قابل للتحليل','pattern-table','01 / حركة الإنجاز','القسم المعماري','06 / الأعمال الإدارية','اجتماعات','زيارات'])assert(excelPreview.includes(marker),marker);assert(!excelPreview.includes('عمل تجريبي'),'admin details must not appear in KPI');assert(!excelPreview.includes('تحدٍّ تجريبي')&&!excelPreview.includes('تحديات الدائرة'),'challenges must not appear in KPI');
+    for(const marker of ['معاينة النمط: جدول مؤشرات قابل للتحليل','pattern-table','عدّادات الأنشطة','الأعمال الإدارية','الزيارات','الاجتماعات','الآراء الفنية','01 / حركة الإنجاز','القسم المعماري','06 / الأعمال الإدارية'])assert(excelPreview.includes(marker),marker);assert(!excelPreview.includes('عمل تجريبي'),'admin details must not appear in KPI');assert(!excelPreview.includes('تحدٍّ تجريبي')&&!excelPreview.includes('تحديات الدائرة'),'challenges must not appear in KPI');
   }
   {
     // Free year choice: kpiRange honours the chosen year/half, comparison follows it.
@@ -361,27 +364,37 @@ async function main(){
       assert.equal(ddCtx.localStorage._.centralIncludeIdeasProposals,'1');
       ddCtx.setIncludePreliminaryIdeas(true);
       // Technical opinions: own report section + badge, never duplicated under original category.
-      for(const marker of ['tech-opinions-20270102','function isTechnicalOpinionProject(project)','function technicalOpinionBadge(project)',"key:'opinions',title:'الآراء الفنية'",'الآراء الفنية (قسم مستقل في التقرير)'])assert(html.includes(marker),marker);
+      for(const marker of ['tech-opinions-20270102','kpi-counters-opinions-placement-20270102','function isTechnicalOpinionProject(project)','function technicalOpinionBadge(project)',"key:'opinions',title:'الآراء الفنية'",'data-opinions-placement',"opinionsPlacementHTML('rep'","opinionsPlacementHTML('kpi'",'المؤشرات فقط (رقم)','التقرير فقط (أسماء)','التقرير والمؤشرات','لا تظهر',"group.key==='opinions'){packSummaryNameSections"])assert(html.includes(marker),marker);
       const opProjects=[
         {id:'o1',name:'رأي فني في حديقة',type:'حدائق ومتنزهات',overallStatus:'رأي فني',requestingEntity:'بوشر',startDate:'2027-01-05',endDate:'2027-02-01',architectural:sec('قيد العمل','','2027-02-01'),structural:sec('لا يوجد'),services:sec('لا يوجد')},
         {id:'o2',name:'رأي فني في ممشى',type:'مماشي',overallStatus:'رأي فني',requestingEntity:'السيب',startDate:'2027-01-06',endDate:'2027-02-02',architectural:sec('قيد العمل','','2027-02-02'),structural:sec('لا يوجد'),services:sec('لا يوجد')},
         {id:'g2',name:'حديقة عادية',type:'حدائق ومتنزهات',overallStatus:'قيد العمل',requestingEntity:'بوشر',startDate:'2027-01-07',endDate:'2027-02-03',architectural:sec('قيد العمل','','2027-02-03'),structural:sec('لا يوجد'),services:sec('لا يوجد')}];
       ddCtx.state.projects=opProjects;
       const opData=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:[...ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),'opinions'],includePreliminaryIdeas:true});
-      const opGroups=ddCtx.reportCategoryGroups(opData.projects);
+      assert.equal(opData.projects.length,1,'default opinions placement KPI only: out of report projects');
+      assert.equal(opData.opinionsProjects.length,2,'opinions kept for KPI counter');
+      assert.equal(opData.byType.get('الآراء الفنية')||0,0,'no opinions distribution row by default');
+      assert.deepEqual([...ddCtx.kpiActivityCounters(opData,{selected:['6'],sections:['projects','meetings','visits','administrative']}).map(([l,n])=>l+':'+n)],['الأعمال الإدارية:0','الزيارات:0','الاجتماعات:0','الآراء الفنية:2'],'KPI counters numbers only');
+      assert.deepEqual([...ddCtx.kpiActivityCounters(opData,{selected:[],sections:['projects']}).map(([l])=>l)],['الآراء الفنية'],'unchecked counters absent');
+      const opReport=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:[...ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),'opinions'],opinionsPlacement:'report'});
+      assert.equal(ddCtx.kpiActivityCounters(opReport,{selected:['6'],sections:['projects','meetings','visits','administrative']}).some(([l])=>l==='الآراء الفنية'),false,'report-only placement hides KPI opinions counter');
+      const opNone=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:[...ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),'opinions'],opinionsPlacement:'none'});
+      assert.equal(opNone.projects.length,1);assert.equal(ddCtx.kpiActivityCounters(opNone,{selected:['6'],sections:['projects']}).length,0,'none placement hides opinions everywhere');
+      const opDataBoth=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:[...ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),'opinions'],includePreliminaryIdeas:true,opinionsPlacement:'both'});
+      const opGroups=ddCtx.reportCategoryGroups(opDataBoth.projects);
       const opinionsGroup=opGroups.find(g=>g.key==='opinions');
       assert(opinionsGroup&&opinionsGroup.title==='الآراء الفنية'&&opinionsGroup.projects.length===2,'opinions own section with count');
       assert.equal(opGroups.find(g=>g.key==='gardens').projects.length,1,'opinion not duplicated under gardens');
       assert(!opGroups.some(g=>g.key==='walkways'),'opinion not duplicated under walkways');
-      assert.equal(opData.byType.get('الآراء الفنية'),2,'distribution separates opinions');
-      assert.equal(opData.byType.get('حدائق ومتنزهات'),1);
+      assert.equal(opDataBoth.byType.get('الآراء الفنية'),2,'both placement keeps opinions in report data');
+      assert.equal(opDataBoth.byType.get('حدائق ومتنزهات'),1);
       assert(ddCtx.technicalOpinionBadge(opProjects[0]).includes('رأي فني'));
       assert.equal(ddCtx.technicalOpinionBadge(opProjects[2]),'');
       assert.equal(ddCtx.reportProjectTypeName(opProjects[0]),'الآراء الفنية');
       const opActive=ddCtx.reportScopedData('year','2027',{statusFilter:'active',groups:[...ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),'opinions'],includePreliminaryIdeas:true});
-      assert.equal(opActive.projects.filter(ddCtx.isTechnicalOpinionProject).length,2,'opinions under قيد العمل filter');
+      assert.equal(opActive.opinionsProjects.length,2,'opinions counter under قيد العمل filter');assert.equal(opActive.projects.filter(ddCtx.isTechnicalOpinionProject).length,0,'opinions out of report by default');
       const opCompleted=ddCtx.reportScopedData('year','2027',{statusFilter:'completed',groups:[...ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),'opinions'],includePreliminaryIdeas:true});
-      assert.equal(opCompleted.projects.length,0,'opinions excluded under مكتمل filter');
+      assert.equal(opCompleted.projects.length,0,'opinions excluded under مكتمل filter');assert.equal(opCompleted.opinionsProjects.length,0);
       // Unchecked = absent everywhere: opinions checkbox off, sections off, KPI elements filtered.
       const noOpinions=ddCtx.reportScopedData('year','2027',{statusFilter:'all',sections:['projects'],groups:ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0])});
       assert.equal(noOpinions.projects.length,1,'opinions checkbox off hides opinions');
@@ -393,7 +406,7 @@ async function main(){
       assert.deepEqual([...ddCtx.effectiveKpiElements(['1','2','3','4','5','6'],{sections:['administrative']})],['6'],'projects off removes KPI 1-5');
       assert.deepEqual([...ddCtx.effectiveKpiElements(['1','2','3','4','5','6'],{sections:['projects','meetings']})],['1','2','3','4','5'],'administrative off removes KPI 6');
       assert.deepEqual([...ddCtx.effectiveKpiElements(['2','6'],{sections:['projects','administrative']})],['2','6']);
-      for(const marker of ['checkboxes-respected-20270102',"['projects','المشاريع']",'data-rep-group="opinions"','function effectiveKpiElements(selected,options)','kpiReportOptions','reportOptions:config()','kpiElements:effectiveKpiElements','sectionOn(\'administrative\')&&elementOn(\'6\')',"kpiScopeSectionAllowed('meetings')"])assert(html.includes(marker),marker);
+      for(const marker of ['checkboxes-respected-20270102',"['projects','المشاريع']",'data-opinions-placement','function effectiveKpiElements(selected,options)','kpiReportOptions','reportOptions:config()','kpiElements:effectiveKpiElements','sectionOn(\'administrative\')&&elementOn(\'6\')',"kpiScopeSectionAllowed('meetings')"])assert(html.includes(marker),marker);
       assert(!html.includes('المشاريع (دون الأفكار المبدئية'),'projects chip renamed to المشاريع only');
     }
   }

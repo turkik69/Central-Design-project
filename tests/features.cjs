@@ -193,7 +193,10 @@ async function main(){
       normalizeReportStatusFilter:v=>['active','completed'].includes(v)?v:'all',
       reportStatusFilterLabel:v=>({all:'الكل',active:'قيد العمل',completed:'مكتمل'})[v]||'الكل',
       reportIncludesPreliminaryIdeas:opts=>!opts||!Object.prototype.hasOwnProperty.call(opts,'includePreliminaryIdeas')||opts.includePreliminaryIdeas===undefined?true:!!opts.includePreliminaryIdeas,
-      reportScopedData:(kind,key,opts)=>{const d=dataFor(kind,key);const projects=opts.includePreliminaryIdeas===false?d.projects.filter(p=>p.type!=='أفكار ومقترحات'&&p.overallStatus!=='فكرة مبدئية'):d.projects;return {...d,projects,statusFilter:opts.statusFilter};},
+      reportIncludesIdeasProposals:opts=>!opts||!Object.prototype.hasOwnProperty.call(opts,'includeIdeasProposals')||opts.includeIdeasProposals===undefined?true:!!opts.includeIdeasProposals,
+      isPreliminaryIdeaProject:p=>p.overallStatus==='فكرة مبدئية',isIdeasProposalsProject:p=>p.overallStatus!=='فكرة مبدئية'&&p.type==='أفكار ومقترحات',
+      reportProjectTypeName:p=>p.overallStatus==='رأي فني'?'الآراء الفنية':p.overallStatus==='فكرة مبدئية'?'الأفكار المبدئية':p.type,
+      reportScopedData:(kind,key,opts)=>{const d=dataFor(kind,key);const projects=d.projects.filter(p=>(opts.includePreliminaryIdeas!==false||p.overallStatus!=='فكرة مبدئية')&&(opts.includeIdeasProposals!==false||p.type!=='أفكار ومقترحات'||p.overallStatus==='فكرة مبدئية'));return {...d,projects,statusFilter:opts.statusFilter};},
       reportProjectMetrics:d=>({total:d.projects.length,completed:d.projects.filter(p=>p.overallStatus==='مكتمل').length,active:d.projects.filter(p=>p.overallStatus!=='مكتمل').length,stopped:0}),
       reportPeriodSpec:(kind,key)=>({label:key==='2026'?'عام 2026':'عام 2027'}),
       canonicalProjectType:p=>p.type,isTechnicalOpinionProject:p=>p.overallStatus==='رأي فني',isEffectivelyDone:p=>p.overallStatus==='مكتمل',projectIsStopped:()=>false,
@@ -208,16 +211,17 @@ async function main(){
     assert.equal(opCtx.previousPeriodKey('quarter','2027-Q1'),'2026-Q4');
     assert.equal(opCtx.previousPeriodKey('month','2027-01'),'2026-12');
     const page=opCtx.onePageHTML('year','2027','all',null);
-    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','إجمالي المشاريع','نسبة الإنجاز','توزيع التصنيفات السبعة','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
+    for(const marker of ['one-page-slide','صفحة مؤشرات التصميم المركزي — عام 2027','إجمالي المشاريع','نسبة الإنجاز','توزيع التصنيفات','حسب الجهة الطالبة','أبرز المشاريع','أداء الأقسام','الأعمال الإدارية والتحديات','#15965c','#cf3f6e'])assert(page.includes(marker),marker);
     // Fixed template: settings always show every section.
     const fixed=opCtx.onePageSettings();
     assert(Object.values(fixed.sections).every(Boolean)&&fixed.highlightCount===5&&!fixed.title&&!fixed.note);
-    assert(page.includes('أفكار ومقترحات')&&page.includes('فكرة مبدئية تجريبية'),'one-page includes ideas when toggle on');
+    assert(page.includes('الأفكار المبدئية')&&page.includes('أفكار ومقترحات')&&page.includes('فكرة مبدئية تجريبية'),'one-page separates preliminary ideas and proposals rows');
     const pageNoIdeas=opCtx.onePageHTML('year','2027','all',{...opCtx.onePageSettings(),includePreliminaryIdeas:false});
-    assert(!pageNoIdeas.includes('أفكار ومقترحات')&&!pageNoIdeas.includes('فكرة مبدئية تجريبية')&&!pageNoIdeas.includes('توزيع التصنيفات السبعة'),'one-page excludes ideas when toggle off');
-    assert(pageNoIdeas.includes('توزيع التصنيفات'),'one-page distribution title adapts');
+    assert(!pageNoIdeas.includes('الأفكار المبدئية')&&!pageNoIdeas.includes('فكرة مبدئية تجريبية')&&pageNoIdeas.includes('أفكار ومقترحات'),'preliminary toggle off keeps proposals row separate');
+    const pageNoProposals=opCtx.onePageHTML('year','2027','all',{...opCtx.onePageSettings(),includeIdeasProposals:false});
+    assert(pageNoProposals.includes('الأفكار المبدئية')&&pageNoProposals.includes('فكرة مبدئية تجريبية')&&!pageNoProposals.includes('أفكار ومقترحات'),'proposals toggle off keeps preliminary row separate');
     const page2026=opCtx.onePageHTML('year','2026','all',null);
-    assert(page2026.includes('عام 2026')&&page2026.includes('توزيع التصنيفات السبعة'));
+    assert(page2026.includes('عام 2026')&&page2026.includes('توزيع التصنيفات'));
     assert(opCtx.onePageStyles().includes('.op-card'));
     for(const absent of ['الحالة المراد عرضها','المقارنة مع','عن الفترة السابقة','↑','↓'])assert(!page.includes(absent),'one-page must not show '+absent);
     // Instant pattern previews for every extraction method.
@@ -267,19 +271,23 @@ async function main(){
     assert.equal(ddCtx.dedupeStageProjects([wiz1,wiz2]).kept.length,1,'شارع الوزارات duplicated counts once');
     assert.equal(ddCtx.dedupeStageProjects([wiz1,{...wiz2,name:'تشجير شارع الوزارات - المرحلة الثانية'}]).kept.length,2,'distinct phase stays');
     assert.equal(ddCtx.dedupeStageProjects([{...wiz1,projectNo:'101'},{...wiz2,projectNo:'102'}]).kept.length,2,'different explicit numbers stay');
-    // Preliminary-ideas list: status فكرة مبدئية OR true classification أفكار ومقترحات.
+    // Split: preliminary = status فكرة مبدئية or explicit legacy label; proposals = type أفكار ومقترحات only.
     assert.equal(ddCtx.isPreliminaryIdeaProject({name:'أ',type:'حدائق ومتنزهات',overallStatus:'فكرة مبدئية'}),true);
-    assert.equal(ddCtx.isPreliminaryIdeaProject({name:'ب',type:'أفكار ومقترحات',overallStatus:'قيد التصميم'}),true);
+    assert.equal(ddCtx.isPreliminaryIdeaProject({name:'ب',type:'أفكار ومقترحات',overallStatus:'قيد التصميم'}),false);
+    assert.equal(ddCtx.isIdeasProposalsProject({name:'ب',type:'أفكار ومقترحات',overallStatus:'قيد التصميم'}),true);
+    assert.equal(ddCtx.isIdeasProposalsProject({name:'ب2',type:'أفكار ومقترحات',overallStatus:'فكرة مبدئية'}),false);
+    assert.equal(ddCtx.isIdeasProposalsProject({name:'ب3',type:'حدائق ومتنزهات',overallStatus:'فكرة مبدئية'}),false);
     assert.equal(ddCtx.isPreliminaryIdeaProject({name:'ج',type:'أخرى',customType:'الأفكار المبدئية',overallStatus:'قيد العمل'}),true);
     assert.equal(ddCtx.isPreliminaryIdeaProject({name:'د',type:'مماشي',overallStatus:'قيد التصميم'}),false);
-    for(const marker of ['id="btnIdeas"','الأفكار المبدئية','ideasView=true','function isPreliminaryIdeaProject(project)','state.filtered.filter(isPreliminaryIdeaProject)','backAllIdeas','ideas-list-20270102'])assert(html.includes(marker),marker);
+    for(const marker of ['id="btnIdeas"','الأفكار المبدئية','ideasView=true','function isPreliminaryIdeaProject(project)','function isIdeasProposalsProject(project)','state.filtered.filter(isPreliminaryIdeaProject)','state.filtered.filter(isIdeasProposalsProject)','backAllIdeas','ideas-list-20270102','ideas-split-20270102'])assert(html.includes(marker),marker);
+    assert(!html.includes('إجمالي الأفكار المبدئية والمقترحات'),'no combined ideas total');
     assert(html.indexOf('id="btnIdeas"')>html.indexOf('id="btnOpinions"'),'ideas button beside opinions');
     assert(ddCtx.duplicatesExcludedNote(2).includes('استُبعد 2 سجل مكرر'));
     assert.equal(ddCtx.duplicatesExcludedNote(0),'');
     assert(html.includes('big-exec-kpi-cards-20270101'),'big exec/KPI cards marker');
-    for(const marker of ['function dedupeStageProjects(projects)','duplicatesExcluded','duplicatesExcludedNote(kpiScopeData()','duplicatesExcludedNote(reportPeriodData(selPeriodKind,selPeriodKey,{includePreliminaryIdeas})','project-dedupe-20270101'])assert(html.includes(marker),marker);
+    for(const marker of ['function dedupeStageProjects(projects)','duplicatesExcluded','duplicatesExcludedNote(kpiScopeData()','duplicatesExcludedNote(reportPeriodData(selPeriodKind,selPeriodKey,{includePreliminaryIdeas,includeIdeasProposals})','project-dedupe-20270101'])assert(html.includes(marker),marker);
     // Independent preliminary-ideas toggle in reports + KPI: persisted, wired to data/preview/exports.
-    for(const marker of ['ideas-report-toggle-20270102','centralIncludePreliminaryIdeas','data-preliminary-ideas-toggle',"preliminaryIdeasToggleHTML('repPreliminaryIdeas'","preliminaryIdeasToggleHTML('kpiPreliminaryIdeas'",'setIncludePreliminaryIdeas(el.checked);fill()','setIncludePreliminaryIdeas(input.checked);fill()','includePreliminaryIdeas}','function projectIncludedInReports(project,options)','function reportIncludesPreliminaryIdeas(options)','المشاريع والمقترحات (دون الأفكار المبدئية)'])assert(html.includes(marker),marker);
+    for(const marker of ['ideas-report-toggle-20270102','centralIncludePreliminaryIdeas','centralIncludeIdeasProposals','data-preliminary-ideas-toggle','data-ideas-proposals-toggle',"ideasTogglesHTML('rep'","ideasTogglesHTML('kpi'",'setIncludePreliminaryIdeas(el.checked);fill()','setIncludeIdeasProposals(el.checked);fill()','setIncludePreliminaryIdeas(input.checked);fill()','setIncludeIdeasProposals(input.checked);fill()','function projectIncludedInReports(project,options)','function reportIncludesPreliminaryIdeas(options)','function reportIncludesIdeasProposals(options)',"['preliminaryIdeas','الأفكار المبدئية']","['ideasProposals','أفكار ومقترحات']",'دون الأفكار المبدئية وأفكار ومقترحات'])assert(html.includes(marker),marker);
     {
       // Functional both-states test on the real report data path.
       const sec=(status,actualDate,endDate)=>({status,actualDate,endDate,engineer:'مهندس',engineers:[{name:'مهندس'}]});
@@ -287,11 +295,12 @@ async function main(){
         {id:'g1',name:'حديقة مكتملة',type:'حدائق ومتنزهات',overallStatus:'مكتمل',requestingEntity:'بوشر',startDate:'2027-01-05',endDate:'2027-02-01',architectural:sec('مكتمل','2027-01-20','2027-02-01'),structural:sec('لا يوجد'),services:sec('لا يوجد')},
         {id:'i1',name:'فكرة حديقة جديدة',type:'أفكار ومقترحات',overallStatus:'فكرة مبدئية',requestingEntity:'بوشر',startDate:'2027-01-06',endDate:'2027-02-02',architectural:sec('مكتمل','2027-01-21','2027-02-02'),structural:sec('لا يوجد'),services:sec('لا يوجد')},
         {id:'i2',name:'حديقة بمرحلة فكرة',type:'حدائق ومتنزهات',overallStatus:'فكرة مبدئية',requestingEntity:'السيب',startDate:'2027-01-07',endDate:'2027-02-03',architectural:sec('قيد العمل','','2027-02-03'),structural:sec('لا يوجد'),services:sec('لا يوجد')},
+        {id:'i3',name:'مقترح تطوير ساحة',type:'أفكار ومقترحات',overallStatus:'قيد التصميم',requestingEntity:'بوشر',startDate:'2027-01-09',endDate:'2027-02-05',architectural:sec('قيد العمل','','2027-02-05'),structural:sec('لا يوجد'),services:sec('لا يوجد')},
         {id:'e1',name:'معرض قيد العمل',type:'معارض',overallStatus:'قيد العمل',requestingEntity:'مطرح',startDate:'2027-01-08',endDate:'2027-02-04',architectural:sec('قيد العمل','','2027-02-04'),structural:sec('لا يوجد'),services:sec('لا يوجد')}];
       Object.assign(ddCtx,{
         state:{projects,meetings:[],visits:[],users:[],myworks:[]},
         DEPT_MAP:[['architectural','القسم المعماري'],['structural','القسم الإنشائي'],['services','قسم تصميم الخدمات']],
-        REPORT_PROJECT_GROUPS:[['gardens','حدائق ومتنزهات'],['walkways','مماشي'],['buildings','مباني ومرافق'],['ideasProposals','أفكار ومقترحات'],['exhibitions','معارض'],['initiatives','مبادرات'],['other','أخرى']],
+        REPORT_PROJECT_GROUPS:[['gardens','حدائق ومتنزهات'],['walkways','مماشي'],['buildings','مباني ومرافق'],['preliminaryIdeas','الأفكار المبدئية'],['ideasProposals','أفكار ومقترحات'],['exhibitions','معارض'],['initiatives','مبادرات'],['other','أخرى']],
         reportPeriodSpec:(kind,key)=>({kind,key,label:'عام '+key,from:key+'-01-01',to:key+'-12-31'}),
         administrativeWorkForPeriod:()=>({items:[],total:0,done:0,wip:0,logs:0,tasks:0}),
         challengeDataForPeriod:()=>({items:[],total:0,open:0,high:0,byCategory:[],byImpact:{}}),
@@ -302,29 +311,45 @@ async function main(){
       const repNames=['reportGroupIcon','reportProjectCategory','reportCategoryGroups','reportProjectTypeName','reportSectionAllowed','normalizeReportStatusFilter','projectMatchesReportStatus','applyReportStatusFilter','reportScopedData','reportPeriodData','countedProjects','secRefDate','deptKpi'];
       vm.runInContext(ast.body.filter(n=>n.type==='FunctionDeclaration'&&repNames.includes(n.id.name)).map(n=>script.slice(n.start,n.end)).join('\n'),ddCtx);
       const withIdeas=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),includePreliminaryIdeas:true});
-      assert.equal(withIdeas.projects.length,4);assert.equal(withIdeas.byType.get('أفكار ومقترحات'),1);
-      assert.equal(withIdeas.done.length,2);assert.equal(withIdeas.planned.length,4);
+      assert.equal(withIdeas.projects.length,5);
+      assert.equal(withIdeas.byType.get('الأفكار المبدئية'),2,'preliminary own distribution row');
+      assert.equal(withIdeas.byType.get('أفكار ومقترحات'),1,'proposals own distribution row');
+      assert.equal(withIdeas.byType.get('حدائق ومتنزهات'),1,'garden-status preliminary not in gardens row');
+      const withGroups=ddCtx.reportCategoryGroups(withIdeas.projects);
+      assert.equal(withGroups.find(g=>g.key==='preliminaryIdeas').projects.length,2);
+      assert.equal(withGroups.find(g=>g.key==='ideasProposals').projects.length,1);
+      assert.equal(withIdeas.done.length,2);assert.equal(withIdeas.planned.length,5);
       const withoutIdeas=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),includePreliminaryIdeas:false});
-      assert.equal(withoutIdeas.projects.length,2,'ideas excluded from report projects');
+      assert.equal(withoutIdeas.projects.length,3,'preliminary excluded, proposals kept');
       assert(!withoutIdeas.projects.some(p=>ddCtx.isPreliminaryIdeaProject(p)));
-      assert.equal(withoutIdeas.byType.get('أفكار ومقترحات')||0,0,'ideas excluded from distribution');
-      assert.equal(withoutIdeas.byType.get('حدائق ومتنزهات'),1,'garden-status idea also excluded');
-      assert.equal(withoutIdeas.done.length,1);assert.equal(withoutIdeas.planned.length,2,'dept done/planned exclude ideas');
-      assert.equal(ddCtx.reportCategoryGroups(withoutIdeas.projects).some(g=>g.key==='ideasProposals'),false);
+      assert.equal(withoutIdeas.byType.get('الأفكار المبدئية')||0,0);
+      assert.equal(withoutIdeas.byType.get('أفكار ومقترحات'),1,'proposals unaffected by preliminary toggle');
+      assert.equal(withoutIdeas.byType.get('حدائق ومتنزهات'),1,'garden-status preliminary also excluded');
+      assert.equal(withoutIdeas.done.length,1);assert.equal(withoutIdeas.planned.length,3,'dept done/planned exclude preliminary only');
+      assert.equal(ddCtx.reportCategoryGroups(withoutIdeas.projects).some(g=>g.key==='preliminaryIdeas'),false);
+      assert.equal(ddCtx.reportCategoryGroups(withoutIdeas.projects).find(g=>g.key==='ideasProposals').projects.length,1);
+      const withoutProposals=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),includeIdeasProposals:false});
+      assert.equal(withoutProposals.projects.length,4,'proposals excluded, preliminary kept');
+      assert.equal(withoutProposals.byType.get('الأفكار المبدئية'),2);
+      assert.equal(withoutProposals.byType.get('أفكار ومقترحات')||0,0);
+      const withoutBoth=ddCtx.reportScopedData('year','2027',{statusFilter:'all',groups:ddCtx.REPORT_PROJECT_GROUPS.map(x=>x[0]),includePreliminaryIdeas:false,includeIdeasProposals:false});
+      assert.equal(withoutBoth.projects.length,2,'both toggles off excludes both groups');
       // Persisted global drives KPI dept numbers + period data with no explicit option.
       ddCtx.setIncludePreliminaryIdeas(false);
       assert.equal(ddCtx.localStorage._.centralIncludePreliminaryIdeas,'0');
-      assert.equal(ddCtx.reportPeriodData('year','2027').projects.length,2);
-      assert.equal(ddCtx.deptKpi('architectural').total,2,'dept KPI excludes ideas');
+      assert.equal(ddCtx.reportPeriodData('year','2027').projects.length,3);
+      assert.equal(ddCtx.deptKpi('architectural').total,3,'dept KPI excludes preliminary only');
       ddCtx.setIncludePreliminaryIdeas(true);
       assert.equal(ddCtx.localStorage._.centralIncludePreliminaryIdeas,'1');
-      assert.equal(ddCtx.reportPeriodData('year','2027').projects.length,4);
-      assert.equal(ddCtx.deptKpi('architectural').total,4,'dept KPI includes ideas when on');
+      assert.equal(ddCtx.reportPeriodData('year','2027').projects.length,5);
+      assert.equal(ddCtx.deptKpi('architectural').total,5,'dept KPI includes both when on');
       // Toggle HTML reflects state.
-      ddCtx.setIncludePreliminaryIdeas(false);
-      assert(ddCtx.preliminaryIdeasToggleHTML('x',2).includes('data-preliminary-ideas-toggle')&&ddCtx.preliminaryIdeasToggleHTML('x',2).includes('مستبعدة'));
+      ddCtx.setIncludePreliminaryIdeas(false);ddCtx.setIncludeIdeasProposals(true);
+      const togglesHtml=ddCtx.ideasTogglesHTML('x',2,1);
+      assert(togglesHtml.includes('data-preliminary-ideas-toggle')&&togglesHtml.includes('data-ideas-proposals-toggle'));
+      assert(togglesHtml.includes('الأفكار المبدئية')&&togglesHtml.includes('أفكار ومقترحات')&&togglesHtml.includes('مستبعدة')&&togglesHtml.includes('مفعّلة'));
+      assert.equal(ddCtx.localStorage._.centralIncludeIdeasProposals,'1');
       ddCtx.setIncludePreliminaryIdeas(true);
-      assert(ddCtx.preliminaryIdeasToggleHTML('x',2).includes('checked')&&ddCtx.preliminaryIdeasToggleHTML('x',2).includes('مفعّلة'));
       // Technical opinions: own report section + badge, never duplicated under original category.
       for(const marker of ['tech-opinions-20270102','function isTechnicalOpinionProject(project)','function technicalOpinionBadge(project)',"key:'opinions',title:'الآراء الفنية'",'الآراء الفنية (قسم مستقل في التقرير)'])assert(html.includes(marker),marker);
       const opProjects=[
